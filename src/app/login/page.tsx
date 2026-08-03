@@ -83,14 +83,14 @@ export default function LoginPage() {
                 priority
               />
             </div>
-            <p className="login-eyebrow">Enterprise HR Suite</p>
+            <p className="login-eyebrow">John Stitch HRM</p>
             <h1 className="login-title">
               Jhonstitch
               <span> Knitting & Dyeing</span>
             </h1>
             <p className="login-tagline">
-              Wages, salary, attendance & payroll — one beautiful platform for your
-              entire workforce.
+              Professional people ops — employees, attendance, wages & salary payroll
+              for your mill workforce.
             </p>
 
             <div className="login-features">

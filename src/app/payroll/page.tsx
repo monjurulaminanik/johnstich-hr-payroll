@@ -186,8 +186,9 @@ export default function PayrollPage() {
           <p>Monthly wages</p>
           <h1>Payroll register</h1>
           <p>
-            Calculated from both Excel files: <strong>Wages</strong> (OT + 12H→8H) and{" "}
-            <strong>Salary</strong> staff (full monthly, no OT).
+            Earnings (basic, house rent, medical, conveyance, food, OT) and deductions (advance,
+            canteen) from Excel formulas — wages (OT + 12H→8H) and salary staff (full monthly, no
+            OT). Bank transfer Excel export unchanged.
           </p>
         </div>
         <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap" }}>
@@ -217,12 +218,16 @@ export default function PayrollPage() {
             <p className="stat-value">{summary.grand.count}</p>
           </div>
           <div className="stat-card">
-            <p className="stat-label">Earned salary</p>
-            <p className="stat-value">{formatBDTCurrency(summary.grand.totalSalary)}</p>
+            <p className="stat-label">Earnings (salary + OT)</p>
+            <p className="stat-value">
+              {formatBDTCurrency(summary.grand.totalSalary + summary.grand.otAmount)}
+            </p>
           </div>
           <div className="stat-card">
-            <p className="stat-label">OT amount</p>
-            <p className="stat-value">{formatBDTCurrency(summary.grand.otAmount)}</p>
+            <p className="stat-label">Deductions (adv + canteen)</p>
+            <p className="stat-value">
+              {formatBDTCurrency(summary.grand.advance + summary.grand.canteen)}
+            </p>
           </div>
           <div className="stat-card">
             <p className="stat-label">Net payable</p>
@@ -321,7 +326,7 @@ export default function PayrollPage() {
                 <th className="num">Earned</th>
                 <th className="num">OT Hr</th>
                 <th className="num">OT Amt</th>
-                <th className="num">Adv</th>
+                <th className="num">Deduct</th>
                 <th className="num">Net</th>
                 <th className="no-print"></th>
               </tr>

@@ -64,14 +64,11 @@ export default function DashboardPage() {
   if (!data) {
     return (
       <div className="loading" style={{ maxWidth: 420 }}>
-        <p style={{ marginBottom: 8, fontWeight: 600, color: "var(--ink)" }}>
-          Loading Excel payroll data…
+        <p style={{ marginBottom: 8, fontWeight: 600, color: "var(--ink)", fontFamily: "var(--font-display)" }}>
+          Loading workforce…
         </p>
         <p style={{ margin: 0, fontSize: "0.9rem", lineHeight: 1.45 }}>
-          First open can take up to a minute while the server compiles. After that,
-          open <strong>Employees</strong>, <strong>Payroll</strong>, or{" "}
-          <strong>Attendance</strong> in the sidebar to see the full Excel list
-          (202 people).
+          Syncing MongoDB payroll for June 2026. First compile may take a moment.
         </p>
       </div>
     );
@@ -121,32 +118,23 @@ export default function DashboardPage() {
       <div className="page-head">
         <div>
           <p>Workforce overview</p>
-          <h1>{dash.company.name}</h1>
+          <h1>Jhonstitch</h1>
           <p>
-            {dash.company.address} · Payroll period{" "}
-            <strong>{dash.period?.label || "—"}</strong>
+            {dash.company.address} · {dash.period?.label || "—"} ·{" "}
+            <span className="badge badge-success" style={{ verticalAlign: "middle" }}>
+              {dash.period?.status || "draft"}
+            </span>
           </p>
         </div>
         <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
           <ExcelDownloadButton onClick={exportExcel} label="Download Excel" />
           <Link href="/employees" className="btn btn-secondary">
-            All employees
-          </Link>
-          <Link href="/attendance" className="btn btn-secondary">
-            Edit attendance
+            Employees
           </Link>
           <Link href="/payroll" className="btn btn-primary">
             Open payroll <ArrowRight size={16} />
           </Link>
         </div>
-      </div>
-
-      <div className="alert" style={{ marginBottom: "1.1rem" }}>
-        MongoDB live: <strong>{dash.stats.employees} people</strong> (
-        {dash.stats.wagesCount} wages + {dash.stats.salaryCount} salary). Full tables →{" "}
-        <Link href="/employees">Employees</Link>,{" "}
-        <Link href="/payroll">Payroll</Link>,{" "}
-        <Link href="/attendance">Attendance</Link>.
       </div>
 
       <div className="stat-grid">
@@ -204,10 +192,10 @@ export default function DashboardPage() {
             <div className="chart-box">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#eef1f6" />
-                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#7a8494" }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e8edf2" />
+                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#6b7a88" }} />
                   <YAxis
-                    tick={{ fontSize: 11, fill: "#7a8494" }}
+                    tick={{ fontSize: 11, fill: "#6b7a88" }}
                     tickFormatter={(v) => `${Math.round(v / 1000)}k`}
                   />
                   <Tooltip
@@ -216,12 +204,13 @@ export default function DashboardPage() {
                       payload?.[0]?.payload?.full || ""
                     }
                     contentStyle={{
-                      borderRadius: 12,
-                      border: "1px solid #e6e9f0",
-                      boxShadow: "0 8px 24px rgba(27,36,48,0.08)",
+                      borderRadius: 14,
+                      border: "1px solid #e2e8f0",
+                      boxShadow: "0 12px 32px rgba(10,22,40,0.1)",
+                      fontFamily: "var(--font-body)",
                     }}
                   />
-                  <Bar dataKey="net" fill="#007aff" radius={[8, 8, 0, 0]} />
+                  <Bar dataKey="net" fill="#0096d6" radius={[8, 8, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -231,6 +220,9 @@ export default function DashboardPage() {
         <section className="panel">
           <div className="panel-head">
             <h2>Section headcount & pay</h2>
+            <Link href="/attendance" className="btn btn-ghost" style={{ minHeight: 36, fontSize: "0.85rem" }}>
+              Edit attendance
+            </Link>
           </div>
           <div className="panel-body">
             <div className="section-list">

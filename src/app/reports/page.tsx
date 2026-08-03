@@ -55,6 +55,13 @@ export default function ReportsPage() {
       salary12: number;
     };
   } | null>(null);
+  const [hrm, setHrm] = useState<{
+    leavePending: number;
+    leaveApproved: number;
+    otHoursMonth: number;
+    holidaysYear: number;
+    deptCount: number;
+  } | null>(null);
 
   useEffect(() => {
     fetch("/api/payroll")
@@ -63,6 +70,29 @@ export default function ReportsPage() {
         setPeriods(d.periods || []);
         if (d.periods?.[0]) setPeriodId(d.periods[0].id);
       });
+
+    const now = new Date();
+    Promise.all([
+      fetch("/api/leave?status=pending").then((r) => r.json()),
+      fetch("/api/leave?status=approved").then((r) => r.json()),
+      fetch(
+        `/api/overtime?view=monthly&year=${now.getFullYear()}&month=${now.getMonth() + 1}`
+      ).then((r) => r.json()),
+      fetch(`/api/holidays?year=${now.getFullYear()}`).then((r) => r.json()),
+      fetch("/api/departments").then((r) => r.json()),
+    ]).then(([pending, approved, ot, hol, dept]) => {
+      const otHours = (ot.monthly || []).reduce(
+        (s: number, m: { otHours: number }) => s + m.otHours,
+        0
+      );
+      setHrm({
+        leavePending: (pending.applications || []).length,
+        leaveApproved: (approved.applications || []).length,
+        otHoursMonth: otHours,
+        holidaysYear: (hol.holidays || []).length,
+        deptCount: (dept.departments || []).length,
+      });
+    });
   }, []);
 
   useEffect(() => {
@@ -131,8 +161,10 @@ export default function ReportsPage() {
       <div className="page-head">
         <div>
           <p>Analytics</p>
-          <h1>Payroll reports</h1>
-          <p>Section-wise cost, overtime share, and headcount for management review.</p>
+          <h1>Reports</h1>
+          <p>
+            Payroll, department cost, leave, and OT analytics from live Mongo data.
+          </p>
         </div>
         <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap", alignItems: "end" }}>
           <div className="field">
@@ -180,6 +212,31 @@ export default function ReportsPage() {
           <p className="stat-value">{formatBDTCurrency(summary.grand.netPayable)}</p>
         </div>
       </div>
+
+      {hrm && (
+        <div className="stat-grid" style={{ marginTop: "0.75rem" }}>
+          <div className="stat-card">
+            <p className="stat-label">Departments</p>
+            <p className="stat-value">{hrm.deptCount}</p>
+          </div>
+          <div className="stat-card">
+            <p className="stat-label">Leave pending</p>
+            <p className="stat-value">{hrm.leavePending}</p>
+          </div>
+          <div className="stat-card">
+            <p className="stat-label">Leave approved</p>
+            <p className="stat-value">{hrm.leaveApproved}</p>
+          </div>
+          <div className="stat-card">
+            <p className="stat-label">OT hours (month log)</p>
+            <p className="stat-value">{hrm.otHoursMonth}</p>
+          </div>
+          <div className="stat-card">
+            <p className="stat-label">Holidays (year)</p>
+            <p className="stat-value">{hrm.holidaysYear}</p>
+          </div>
+        </div>
+      )}
 
       <div className="grid-2">
         <section className="panel">

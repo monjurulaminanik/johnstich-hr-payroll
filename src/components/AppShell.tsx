@@ -14,16 +14,56 @@ import {
   X,
   LogOut,
   ChevronDown,
+  Building2,
+  CalendarDays,
+  Palmtree,
+  Clock3,
+  Timer,
+  IdCard,
+  LineChart,
+  UserCircle,
+  Bell,
+  Fingerprint,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
-const NAV = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/employees", label: "Employees", icon: Users },
-  { href: "/payroll", label: "Payroll", icon: Wallet },
-  { href: "/attendance", label: "Attendance", icon: FileSpreadsheet },
-  { href: "/reports", label: "Reports", icon: BarChart3 },
-  { href: "/settings", label: "Settings", icon: Settings },
+const NAV_GROUPS = [
+  {
+    label: "Overview",
+    items: [
+      { href: "/", label: "Dashboard", icon: LayoutDashboard },
+      { href: "/ess", label: "ESS / Me", icon: UserCircle },
+    ],
+  },
+  {
+    label: "People & time",
+    items: [
+      { href: "/employees", label: "Employees", icon: Users },
+      { href: "/masters", label: "Org masters", icon: Building2 },
+      { href: "/id-cards", label: "ID cards", icon: IdCard },
+      { href: "/attendance", label: "Attendance", icon: FileSpreadsheet },
+      { href: "/attendance/daily", label: "Daily punches", icon: Fingerprint },
+      { href: "/roster", label: "Shift & roster", icon: Clock3 },
+      { href: "/leave", label: "Leave", icon: Palmtree },
+      { href: "/holidays", label: "Holidays", icon: CalendarDays },
+      { href: "/overtime", label: "Overtime", icon: Timer },
+    ],
+  },
+  {
+    label: "Compensation",
+    items: [
+      { href: "/payroll", label: "Payroll", icon: Wallet },
+      { href: "/performance", label: "Performance", icon: LineChart },
+      { href: "/reports", label: "Reports", icon: BarChart3 },
+    ],
+  },
+  {
+    label: "System",
+    items: [
+      { href: "/security", label: "Alerts & security", icon: Bell },
+      { href: "/settings", label: "Settings", icon: Settings },
+    ],
+  },
 ];
 
 interface User {
@@ -39,6 +79,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [userOpen, setUserOpen] = useState(false);
   const [headcount, setHeadcount] = useState("202");
+  const [unread, setUnread] = useState(0);
 
   useEffect(() => {
     if (pathname === "/login") return;
@@ -48,6 +89,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     fetch("/api/dashboard")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d?.stats?.employees && setHeadcount(String(d.stats.employees)));
+    fetch("/api/notifications?unread=1")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setUnread(d.unread || 0));
   }, [pathname]);
 
   if (pathname === "/login") {
@@ -85,7 +129,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <div>
             <p className="brand-name">Jhonstitch</p>
-            <p className="brand-sub">HR & Payroll</p>
+            <p className="brand-sub">HRM Suite</p>
           </div>
           <button
             type="button"
@@ -98,27 +142,39 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav className="nav-list" aria-label="Main">
-          {NAV.map((item) => {
-            const active =
-              item.href === "/"
-                ? pathname === "/"
-                : pathname.startsWith(item.href);
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`nav-link ${active ? "active" : ""}`}
-                onClick={() => setOpen(false)}
-              >
-                <span className="nav-icon-wrap">
-                  <Icon size={19} strokeWidth={1.75} />
-                </span>
-                <span>{item.label}</span>
-                {active && <span className="nav-active-dot" />}
-              </Link>
-            );
-          })}
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label} className="nav-group">
+              <p className="nav-group-label">{group.label}</p>
+              {group.items.map((item) => {
+                const active =
+                  item.href === "/"
+                    ? pathname === "/"
+                    : item.href === "/attendance"
+                      ? pathname === "/attendance"
+                      : pathname === item.href || pathname.startsWith(item.href + "/");
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`nav-link ${active ? "active" : ""}`}
+                    onClick={() => setOpen(false)}
+                  >
+                    <span className="nav-icon-wrap">
+                      <Icon size={18} strokeWidth={1.75} />
+                    </span>
+                    <span>{item.label}</span>
+                    {item.href === "/security" && unread > 0 && (
+                      <span className="badge badge-gold" style={{ marginLeft: "auto", fontSize: 10 }}>
+                        {unread}
+                      </span>
+                    )}
+                    {active && unread === 0 && <span className="nav-active-dot" />}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         <div className="sidebar-footer">
@@ -166,7 +222,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               className="topbar-logo"
             />
             <div className="topbar-title">
-              <span className="topbar-eyebrow">Jhonstitch</span>
+              <span className="topbar-eyebrow">Jhonstitch HRM</span>
               <strong>People & Pay</strong>
             </div>
           </div>

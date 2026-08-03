@@ -4,11 +4,27 @@ import { MongoClient, Db, type Collection } from "mongodb";
 import type {
   AllowanceDefaults,
   AttendanceEntry,
+  AttendancePunch,
+  AppNotification,
+  AuditEntry,
   CompanyInfo,
+  Department,
+  Designation,
   Employee,
+  EmployeeCategory,
+  Holiday,
+  LeaveApplication,
+  LeaveBalance,
+  LeaveType,
+  OtDailyLog,
+  OtPolicy,
   PayrollLine,
   PayrollPeriod,
   PayrollRun,
+  PerformanceReview,
+  RosterEntry,
+  Shift,
+  ShiftSwap,
 } from "./types";
 
 // Windows / some ISPs break MongoDB SRV lookups — force public resolvers
@@ -71,11 +87,27 @@ export interface AppMetaDoc {
     otDivisor: number;
     currency: string;
     roundTo: number;
+    zkteco?: import("./zkteco").ZktecoConfig;
   };
   updatedAt: string;
 }
 
 export type EmployeeDoc = Employee & { _id: string; updatedAt: string };
+export type DepartmentDoc = Department & { _id: string; updatedAt: string };
+export type DesignationDoc = Designation & { _id: string; updatedAt: string };
+export type HolidayDoc = Holiday & { _id: string; updatedAt: string };
+export type LeaveTypeDoc = LeaveType & { _id: string; updatedAt: string };
+export type LeaveApplicationDoc = LeaveApplication & { _id: string; updatedAt: string };
+export type LeaveBalanceDoc = LeaveBalance & { _id: string; updatedAt: string };
+export type ShiftDoc = Shift & { _id: string; updatedAt: string };
+export type RosterEntryDoc = RosterEntry & { _id: string; updatedAt: string };
+export type ShiftSwapDoc = ShiftSwap & { _id: string; updatedAt: string };
+export type AttendancePunchDoc = AttendancePunch & { _id: string; updatedAt: string };
+export type OtPolicyDoc = OtPolicy & { _id: string; updatedAt: string };
+export type OtDailyLogDoc = OtDailyLog & { _id: string; updatedAt: string };
+export type PerformanceReviewDoc = PerformanceReview & { _id: string; updatedAt: string };
+export type AppNotificationDoc = AppNotification & { _id: string };
+export type AuditEntryDoc = AuditEntry & { _id: string };
 export type PeriodDoc = PayrollPeriod & { _id: string };
 export type AttendanceDoc = AttendanceEntry & {
   _id: string;
@@ -88,6 +120,11 @@ export type PayrollRunDoc = {
   lines: PayrollLine[];
   generatedAt: string;
 };
+
+export function inferCategory(payType?: string, category?: EmployeeCategory): EmployeeCategory {
+  if (category === "officer" || category === "labour") return category;
+  return payType === "salary" ? "officer" : "labour";
+}
 
 declare global {
   // eslint-disable-next-line
@@ -142,6 +179,21 @@ export async function collections() {
   return {
     meta: db.collection<AppMetaDoc>("meta"),
     employees: db.collection<EmployeeDoc>("employees"),
+    departments: db.collection<DepartmentDoc>("departments"),
+    designations: db.collection<DesignationDoc>("designations"),
+    holidays: db.collection<HolidayDoc>("holidays"),
+    leaveTypes: db.collection<LeaveTypeDoc>("leave_types"),
+    leaveApplications: db.collection<LeaveApplicationDoc>("leave_applications"),
+    leaveBalances: db.collection<LeaveBalanceDoc>("leave_balances"),
+    shifts: db.collection<ShiftDoc>("shifts"),
+    roster: db.collection<RosterEntryDoc>("roster"),
+    shiftSwaps: db.collection<ShiftSwapDoc>("shift_swaps"),
+    punches: db.collection<AttendancePunchDoc>("attendance_punches"),
+    otPolicies: db.collection<OtPolicyDoc>("ot_policies"),
+    otDaily: db.collection<OtDailyLogDoc>("ot_daily"),
+    performance: db.collection<PerformanceReviewDoc>("performance_reviews"),
+    notifications: db.collection<AppNotificationDoc>("notifications"),
+    audit: db.collection<AuditEntryDoc>("audit_log"),
     periods: db.collection<PeriodDoc>("periods"),
     attendance: db.collection<AttendanceDoc>("attendance"),
     runs: db.collection<PayrollRunDoc>("payroll_runs"),
@@ -154,6 +206,35 @@ export async function ensureIndexes() {
     c.employees.createIndex({ status: 1, section: 1, name: 1 }),
     c.employees.createIndex({ cardNo: 1 }),
     c.employees.createIndex({ payType: 1 }),
+    c.employees.createIndex({ category: 1 }),
+    c.employees.createIndex({ departmentId: 1 }),
+    c.departments.createIndex({ name: 1 }, { unique: true }),
+    c.departments.createIndex({ status: 1 }),
+    c.designations.createIndex({ name: 1 }, { unique: true }),
+    c.designations.createIndex({ status: 1 }),
+    c.holidays.createIndex({ date: 1 }),
+    c.holidays.createIndex({ year: 1, type: 1 }),
+    c.leaveTypes.createIndex({ code: 1 }),
+    c.leaveApplications.createIndex({ employeeId: 1, status: 1 }),
+    c.leaveApplications.createIndex({ fromDate: 1, toDate: 1 }),
+    c.leaveBalances.createIndex(
+      { employeeId: 1, leaveTypeId: 1, year: 1 },
+      { unique: true }
+    ),
+    c.shifts.createIndex({ code: 1 }, { unique: true }),
+    c.roster.createIndex({ employeeId: 1, date: 1 }, { unique: true }),
+    c.roster.createIndex({ date: 1 }),
+    c.shiftSwaps.createIndex({ status: 1, date: 1 }),
+    c.punches.createIndex({ employeeId: 1, date: 1 }, { unique: true }),
+    c.punches.createIndex({ date: 1, status: 1 }),
+    c.otPolicies.createIndex({ active: 1 }),
+    c.otDaily.createIndex({ employeeId: 1, date: 1 }, { unique: true }),
+    c.otDaily.createIndex({ date: 1 }),
+    c.performance.createIndex({ employeeId: 1, periodLabel: 1 }, { unique: true }),
+    c.notifications.createIndex({ createdAt: -1 }),
+    c.notifications.createIndex({ read: 1 }),
+    c.audit.createIndex({ createdAt: -1 }),
+    c.audit.createIndex({ entity: 1, entityId: 1 }),
     c.periods.createIndex({ year: -1, month: -1 }),
     c.attendance.createIndex({ periodId: 1, employeeId: 1 }, { unique: true }),
     c.runs.createIndex({ periodId: 1 }, { unique: true }),
@@ -163,6 +244,99 @@ export async function ensureIndexes() {
 export function toEmployee(doc: EmployeeDoc): Employee {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { _id, updatedAt: _u, ...rest } = doc;
+  return {
+    ...rest,
+    id: _id,
+    category: inferCategory(rest.payType, rest.category),
+    departmentName: rest.departmentName || rest.section || "",
+  };
+}
+
+export function toDepartment(doc: DepartmentDoc): Department {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { _id, updatedAt: _u, ...rest } = doc;
+  return { ...rest, id: _id };
+}
+
+export function toDesignation(doc: DesignationDoc): Designation {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { _id, updatedAt: _u, ...rest } = doc;
+  return { ...rest, id: _id };
+}
+
+export function toHoliday(doc: HolidayDoc): Holiday {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { _id, updatedAt: _u, ...rest } = doc;
+  return { ...rest, id: _id };
+}
+
+export function toLeaveType(doc: LeaveTypeDoc): LeaveType {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { _id, updatedAt: _u, ...rest } = doc;
+  return { ...rest, id: _id };
+}
+
+export function toLeaveApplication(doc: LeaveApplicationDoc): LeaveApplication {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { _id, updatedAt: _u, ...rest } = doc;
+  return { ...rest, id: _id };
+}
+
+export function toLeaveBalance(doc: LeaveBalanceDoc): LeaveBalance {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { _id, updatedAt: _u, ...rest } = doc;
+  return { ...rest, id: _id };
+}
+
+export function toShift(doc: ShiftDoc): Shift {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { _id, updatedAt: _u, ...rest } = doc;
+  return { ...rest, id: _id };
+}
+
+export function toRosterEntry(doc: RosterEntryDoc): RosterEntry {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { _id, updatedAt: _u, ...rest } = doc;
+  return { ...rest, id: _id };
+}
+
+export function toShiftSwap(doc: ShiftSwapDoc): ShiftSwap {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { _id, updatedAt: _u, ...rest } = doc;
+  return { ...rest, id: _id };
+}
+
+export function toPunch(doc: AttendancePunchDoc): AttendancePunch {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { _id, updatedAt: _u, ...rest } = doc;
+  return { ...rest, id: _id };
+}
+
+export function toOtPolicy(doc: OtPolicyDoc): OtPolicy {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { _id, updatedAt: _u, ...rest } = doc;
+  return { ...rest, id: _id };
+}
+
+export function toOtDaily(doc: OtDailyLogDoc): OtDailyLog {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { _id, updatedAt: _u, ...rest } = doc;
+  return { ...rest, id: _id };
+}
+
+export function toPerformance(doc: PerformanceReviewDoc): PerformanceReview {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { _id, updatedAt: _u, ...rest } = doc;
+  return { ...rest, id: _id };
+}
+
+export function toNotification(doc: AppNotificationDoc): AppNotification {
+  const { _id, ...rest } = doc;
+  return { ...rest, id: _id };
+}
+
+export function toAudit(doc: AuditEntryDoc): AuditEntry {
+  const { _id, ...rest } = doc;
   return { ...rest, id: _id };
 }
 

@@ -1,5 +1,7 @@
 export type HourFactor = 11.5 | 11 | "same";
 export type PayType = "wages" | "salary";
+/** Officer ≈ salary staff; Labour ≈ wages / factory floor */
+export type EmployeeCategory = "officer" | "labour";
 
 export interface CompanyInfo {
   name: string;
@@ -13,6 +15,20 @@ export interface AllowanceDefaults {
   food: number;
 }
 
+export interface Department {
+  id: string;
+  name: string;
+  code: string;
+  status: "active" | "inactive";
+}
+
+export interface Designation {
+  id: string;
+  name: string;
+  departmentId?: string;
+  status: "active" | "inactive";
+}
+
 export interface Employee {
   id: string;
   cardNo: string;
@@ -20,6 +36,12 @@ export interface Employee {
   bankAccount: string;
   designation: string;
   section: string;
+  /** Linked department master (section often maps 1:1) */
+  departmentId?: string;
+  departmentName?: string;
+  designationId?: string;
+  /** Officer / Labour — defaults from payType if missing */
+  category: EmployeeCategory;
   joiningDate: string; // ISO date
   payType: PayType;
   salary12: number;
@@ -30,6 +52,7 @@ export interface Employee {
   status: "active" | "inactive";
   phone?: string;
   notes?: string;
+  photoUrl?: string;
 }
 
 export interface AttendanceEntry {
@@ -92,6 +115,192 @@ export interface PayrollRun {
   generatedAt: string;
 }
 
+/** Holiday Management */
+export type HolidayType = "government" | "company" | "festival" | "special";
+
+export interface Holiday {
+  id: string;
+  name: string;
+  date: string; // ISO YYYY-MM-DD
+  endDate?: string; // optional multi-day
+  type: HolidayType;
+  paid: boolean;
+  notes?: string;
+  year: number;
+}
+
+/** Leave Management */
+export type LeaveTypeCode = "casual" | "sick" | "annual" | "unpaid" | "maternity" | "other";
+export type LeaveStatus = "pending" | "approved" | "rejected" | "cancelled";
+
+export interface LeaveType {
+  id: string;
+  name: string;
+  code: LeaveTypeCode;
+  paid: boolean;
+  annualQuota: number;
+  carryForward: boolean;
+  status: "active" | "inactive";
+}
+
+export interface LeaveApplication {
+  id: string;
+  employeeId: string;
+  leaveTypeId: string;
+  fromDate: string;
+  toDate: string;
+  days: number;
+  reason: string;
+  status: LeaveStatus;
+  appliedAt: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  reviewNote?: string;
+}
+
+export interface LeaveBalance {
+  id: string;
+  employeeId: string;
+  leaveTypeId: string;
+  year: number;
+  entitled: number;
+  used: number;
+  pending: number;
+}
+
+/** Shift & Roster */
+export type ShiftCode = "A" | "B" | "OFF" | "GENERAL";
+
+export interface Shift {
+  id: string;
+  code: ShiftCode;
+  name: string;
+  startTime: string; // HH:mm
+  endTime: string;
+  crossMidnight: boolean;
+  status: "active" | "inactive";
+}
+
+export interface RosterEntry {
+  id: string;
+  employeeId: string;
+  date: string; // YYYY-MM-DD
+  shiftId: string;
+  notes?: string;
+}
+
+export interface ShiftSwap {
+  id: string;
+  requesterId: string;
+  targetId: string;
+  date: string;
+  requesterShiftId: string;
+  targetShiftId: string;
+  status: LeaveStatus;
+  reason?: string;
+  createdAt: string;
+}
+
+/** Daily attendance punches (additive — does not replace monthly Excel sheet) */
+export type PunchStatus = "present" | "late" | "early_leave" | "absent" | "holiday" | "leave";
+
+export interface AttendancePunch {
+  id: string;
+  employeeId: string;
+  date: string;
+  checkIn?: string; // ISO datetime or HH:mm
+  checkOut?: string;
+  shiftId?: string;
+  status: PunchStatus;
+  lateMinutes: number;
+  earlyMinutes: number;
+  workMinutes: number;
+  source: "manual" | "zkteco" | "import";
+  notes?: string;
+}
+
+/** Overtime policy */
+export interface OtPolicy {
+  id: string;
+  name: string;
+  afterHours: number; // default 8
+  rateMultiplier: number; // e.g. 1 for standard garment formula
+  labourOnly: boolean;
+  active: boolean;
+}
+
+export interface OtDailyLog {
+  id: string;
+  employeeId: string;
+  date: string;
+  otHours: number;
+  notes?: string;
+}
+
+/** Performance */
+export interface PerformanceReview {
+  id: string;
+  employeeId: string;
+  periodLabel: string; // e.g. 2026-Q2
+  kpiScore: number; // 0-100
+  supervisorRating: number; // 1-5
+  attendanceScore: number; // 0-100
+  overallScore: number;
+  comments?: string;
+  reviewedBy?: string;
+  reviewedAt: string;
+}
+
+/** Notifications & audit */
+export type NotificationKind =
+  | "late"
+  | "missing_punch"
+  | "leave_approval"
+  | "shift_change"
+  | "holiday"
+  | "payroll"
+  | "birthday"
+  | "policy"
+  | "system";
+
+export interface AppNotification {
+  id: string;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  employeeId?: string;
+  read: boolean;
+  createdAt: string;
+  href?: string;
+}
+
+export interface AuditEntry {
+  id: string;
+  action: "create" | "update" | "delete";
+  entity: string;
+  entityId: string;
+  actor: string;
+  detail?: string;
+  createdAt: string;
+}
+
+export type AppRole =
+  | "administrator"
+  | "hr_manager"
+  | "hr_executive"
+  | "payroll_officer"
+  | "dept_manager"
+  | "supervisor"
+  | "employee"
+  | "accounts"
+  | "management";
+
+export interface RoleDef {
+  id: AppRole;
+  label: string;
+  description: string;
+}
+
 export interface AppDatabase {
   company: CompanyInfo;
   allowances: AllowanceDefaults;
@@ -103,5 +312,6 @@ export interface AppDatabase {
     otDivisor: number;
     currency: string;
     roundTo: number;
+    zkteco?: import("./zkteco").ZktecoConfig;
   };
 }

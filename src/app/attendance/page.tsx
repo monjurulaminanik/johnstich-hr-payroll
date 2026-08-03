@@ -147,7 +147,11 @@ export default function AttendancePage() {
           <h1>Attendance sheet</h1>
           <p>
             Present (12H/8H), leave, absent, OT hours, advance and canteen deductions — same
-            columns as your wages Excel.
+            columns as your wages Excel. For check-in punches see{" "}
+            <a href="/attendance/daily" style={{ color: "#0096d6" }}>
+              Daily punches
+            </a>
+            .
           </p>
         </div>
         <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap" }}>

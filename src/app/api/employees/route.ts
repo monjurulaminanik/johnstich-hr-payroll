@@ -4,23 +4,35 @@ import {
   upsertEmployee,
   getEmployee,
   deleteEmployee,
+  listDepartments,
 } from "@/lib/store";
-import type { Employee } from "@/lib/types";
+import type { Employee, EmployeeCategory } from "@/lib/types";
 import { slugId } from "@/lib/format";
 import { DEFAULT_ALLOWANCES } from "@/lib/payroll";
+import { inferCategory } from "@/lib/mongo";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const section = searchParams.get("section");
+  const departmentId = searchParams.get("departmentId");
   const payType = searchParams.get("payType");
+  const category = searchParams.get("category");
   const q = (searchParams.get("q") || "").toLowerCase();
   let employees = await listEmployees(true);
 
   if (section) employees = employees.filter((e) => e.section === section);
+  if (departmentId) {
+    employees = employees.filter((e) => e.departmentId === departmentId);
+  }
   if (payType === "wages" || payType === "salary") {
     employees = employees.filter((e) => (e.payType || "wages") === payType);
+  }
+  if (category === "officer" || category === "labour") {
+    employees = employees.filter(
+      (e) => inferCategory(e.payType, e.category) === category
+    );
   }
   if (q) {
     employees = employees.filter(
@@ -28,11 +40,13 @@ export async function GET(req: NextRequest) {
         e.name.toLowerCase().includes(q) ||
         e.cardNo.includes(q) ||
         e.designation.toLowerCase().includes(q) ||
-        e.bankAccount.includes(q)
+        e.bankAccount.includes(q) ||
+        (e.departmentName || "").toLowerCase().includes(q)
     );
   }
 
-  return NextResponse.json({ employees, storage: "mongodb" });
+  const departments = await listDepartments(true);
+  return NextResponse.json({ employees, departments, storage: "mongodb" });
 }
 
 export async function POST(req: NextRequest) {
@@ -40,13 +54,22 @@ export async function POST(req: NextRequest) {
   const id = body.id || slugId("emp", `${body.cardNo}-${body.name}`);
 
   const payType = body.payType === "salary" ? "salary" : "wages";
+  const category: EmployeeCategory =
+    body.category === "officer" || body.category === "labour"
+      ? body.category
+      : inferCategory(payType);
+
   const employee: Employee = {
     id,
     cardNo: String(body.cardNo || ""),
     name: String(body.name || "").trim(),
     bankAccount: String(body.bankAccount || "").trim(),
     designation: String(body.designation || "").trim(),
-    section: String(body.section || "").trim(),
+    section: String(body.section || body.departmentName || "").trim(),
+    departmentId: body.departmentId || undefined,
+    departmentName: String(body.departmentName || body.section || "").trim(),
+    designationId: body.designationId || undefined,
+    category,
     joiningDate: body.joiningDate || new Date().toISOString().slice(0, 10),
     payType,
     salary12: Number(body.salary12) || 0,
@@ -62,10 +85,14 @@ export async function POST(req: NextRequest) {
     status: body.status === "inactive" ? "inactive" : "active",
     phone: body.phone || "",
     notes: body.notes || "",
+    photoUrl: body.photoUrl || "",
   };
 
   if (!employee.name || !employee.section) {
-    return NextResponse.json({ error: "Name and section are required" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Name and section/department are required" },
+      { status: 400 }
+    );
   }
 
   await upsertEmployee(employee);
@@ -81,12 +108,28 @@ export async function PATCH(req: NextRequest) {
   if (!existing) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
+  const payType =
+    body.payType === "salary" || body.payType === "wages"
+      ? body.payType
+      : existing.payType;
   const employee: Employee = {
     ...existing,
     ...body,
+    payType,
+    category: inferCategory(
+      payType,
+      body.category === "officer" || body.category === "labour"
+        ? body.category
+        : existing.category
+    ),
+    section: String(body.section ?? existing.section).trim(),
+    departmentName: String(
+      body.departmentName ?? body.section ?? existing.departmentName ?? existing.section
+    ).trim(),
     salary12: body.salary12 !== undefined ? Number(body.salary12) : existing.salary12,
     medical: body.medical !== undefined ? Number(body.medical) : existing.medical,
-    conveyance: body.conveyance !== undefined ? Number(body.conveyance) : existing.conveyance,
+    conveyance:
+      body.conveyance !== undefined ? Number(body.conveyance) : existing.conveyance,
     food: body.food !== undefined ? Number(body.food) : existing.food,
   };
   await upsertEmployee(employee);

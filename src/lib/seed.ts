@@ -3,6 +3,7 @@ import path from "path";
 import type { AppDatabase, AttendanceEntry, Employee, HourFactor, PayType } from "./types";
 import { DEFAULT_ALLOWANCES, normalizeSection, periodLabel } from "./payroll";
 import { excelSerialToISO, slugId } from "./format";
+import { inferCategory } from "./mongo";
 
 interface SeedEmployee {
   section: string;
@@ -98,6 +99,8 @@ function ingestSeedFile(
       bankAccount: String(row.bank || "").trim(),
       designation: String(row.designation || "").trim(),
       section,
+      departmentName: section,
+      category: inferCategory(payType),
       joiningDate: joiningToISO(row.joining),
       payType,
       salary12: Number(row.salary12) || 0,
@@ -195,6 +198,21 @@ export function createSeedDatabase(): AppDatabase {
       otDivisor: 208,
       currency: "BDT",
       roundTo: 2,
+      zkteco: {
+        enabled: false,
+        connectionMode: "adms",
+        deviceModel: "",
+        deviceIp: "",
+        devicePort: 4370,
+        deviceSerial: "",
+        commKey: "",
+        apiBaseUrl: "",
+        apiKey: "",
+        apiUsername: "",
+        apiPassword: "",
+        lastStatus: "not_configured",
+        lastMessage: "ZKTeco biometric sync not configured.",
+      },
     },
   };
 }
@@ -215,6 +233,21 @@ function emptyDatabase(): AppDatabase {
       otDivisor: 208,
       currency: "BDT",
       roundTo: 2,
+      zkteco: {
+        enabled: false,
+        connectionMode: "adms",
+        deviceModel: "",
+        deviceIp: "",
+        devicePort: 4370,
+        deviceSerial: "",
+        commKey: "",
+        apiBaseUrl: "",
+        apiKey: "",
+        apiUsername: "",
+        apiPassword: "",
+        lastStatus: "not_configured",
+        lastMessage: "ZKTeco biometric sync not configured.",
+      },
     },
   };
 }

@@ -1,28 +1,142 @@
 import type {
   AppDatabase,
   AttendanceEntry,
+  Department,
+  Designation,
   Employee,
+  EmployeeCategory,
   PayrollPeriod,
   PayrollRun,
 } from "./types";
 import { buildPayrollLine } from "./payroll";
 import { createSeedDatabase } from "./seed";
+import { slugId } from "./format";
+import { mergeZktecoConfig } from "./zkteco";
 import {
   attendanceKey,
   collections,
   ensureIndexes,
+  inferCategory,
   toAttendance,
+  toDepartment,
+  toDesignation,
   toEmployee,
   toPeriod,
   toRun,
   type AppMetaDoc,
   type AttendanceDoc,
+  type DepartmentDoc,
+  type DesignationDoc,
   type EmployeeDoc,
   type PeriodDoc,
   type PayrollRunDoc,
 } from "./mongo";
 
 let bootstrapped = false;
+
+/** Public bootstrap — indexes, seed if empty, employee master migration */
+export async function ensureAppReady() {
+  await ensureReady();
+}
+
+async function ensureEmployeeMastersMigrated() {
+  const c = await collections();
+  const deptCount = await c.departments.countDocuments();
+  const employees = await c.employees.find({}).toArray();
+  if (!employees.length) return;
+
+  const now = new Date().toISOString();
+
+  // Build department masters from unique sections if empty
+  const sectionNames = [
+    ...new Set(employees.map((e) => (e.section || "").trim()).filter(Boolean)),
+  ].sort();
+
+  let departments = (await c.departments.find({}).toArray()).map(toDepartment);
+  if (deptCount === 0 && sectionNames.length) {
+    const docs: DepartmentDoc[] = sectionNames.map((name) => {
+      const id = slugId("dept", name);
+      return {
+        _id: id,
+        id,
+        name,
+        code: name
+          .split(/\s+/)
+          .map((w) => w[0])
+          .join("")
+          .toUpperCase()
+          .slice(0, 6),
+        status: "active" as const,
+        updatedAt: now,
+      };
+    });
+    await c.departments.insertMany(docs);
+    departments = docs.map(toDepartment);
+  }
+
+  const deptByName = new Map(departments.map((d) => [d.name.toLowerCase(), d]));
+
+  // Designation masters from unique designation strings
+  const desigCount = await c.designations.countDocuments();
+  const designationNames = [
+    ...new Set(employees.map((e) => (e.designation || "").trim()).filter(Boolean)),
+  ].sort();
+
+  let designations = (await c.designations.find({}).toArray()).map(toDesignation);
+  if (desigCount === 0 && designationNames.length) {
+    const docs: DesignationDoc[] = designationNames.map((name) => {
+      const id = slugId("desig", name);
+      return {
+        _id: id,
+        id,
+        name,
+        status: "active" as const,
+        updatedAt: now,
+      };
+    });
+    await c.designations.insertMany(docs);
+    designations = docs.map(toDesignation);
+  }
+
+  const desigByName = new Map(designations.map((d) => [d.name.toLowerCase(), d]));
+
+  // Backfill category / departmentId / designationId on employees missing them
+  const ops = [];
+  for (const emp of employees) {
+    const category = inferCategory(emp.payType, emp.category);
+    const dept = deptByName.get((emp.section || "").toLowerCase());
+    const desig = desigByName.get((emp.designation || "").toLowerCase());
+    const needsUpdate =
+      emp.category !== category ||
+      (!emp.departmentId && dept) ||
+      (!emp.designationId && desig) ||
+      (dept && emp.departmentName !== dept.name);
+
+    if (!needsUpdate) continue;
+
+    ops.push({
+      updateOne: {
+        filter: { _id: emp._id },
+        update: {
+          $set: {
+            category,
+            departmentId: emp.departmentId || dept?.id,
+            departmentName: emp.departmentName || dept?.name || emp.section || "",
+            designationId: emp.designationId || desig?.id,
+            updatedAt: now,
+          },
+        },
+      },
+    });
+  }
+
+  if (ops.length) {
+    const chunk = 50;
+    for (let i = 0; i < ops.length; i += chunk) {
+      await c.employees.bulkWrite(ops.slice(i, i + chunk), { ordered: false });
+    }
+  }
+}
 
 async function ensureReady() {
   const c = await collections();
@@ -39,6 +153,8 @@ async function ensureReady() {
       await generatePayrollRun(p.id);
     }
   }
+
+  await ensureEmployeeMastersMigrated();
 }
 
 async function writeFullDatabase(seed: AppDatabase) {
@@ -48,6 +164,8 @@ async function writeFullDatabase(seed: AppDatabase) {
   await Promise.all([
     c.meta.deleteMany({}),
     c.employees.deleteMany({}),
+    c.departments.deleteMany({}),
+    c.designations.deleteMany({}),
     c.periods.deleteMany({}),
     c.attendance.deleteMany({}),
     c.runs.deleteMany({}),
@@ -65,6 +183,8 @@ async function writeFullDatabase(seed: AppDatabase) {
   if (seed.employees.length) {
     const empDocs: EmployeeDoc[] = seed.employees.map((e) => ({
       ...e,
+      category: e.category || inferCategory(e.payType),
+      departmentName: e.departmentName || e.section || "",
       _id: e.id,
       updatedAt: now,
     }));
@@ -163,7 +283,10 @@ export async function getDbSnapshot(): Promise<AppDatabase> {
   return {
     company: meta.company,
     allowances: meta.allowances,
-    settings: meta.settings,
+    settings: {
+      ...meta.settings,
+      zkteco: mergeZktecoConfig(meta.settings?.zkteco),
+    },
     employees: employees.map(toEmployee),
     periods: periods.map(toPeriod),
     attendance,
@@ -192,15 +315,85 @@ export async function upsertEmployee(employee: Employee): Promise<Employee> {
   await ensureReady();
   const c = await collections();
   const now = new Date().toISOString();
-  const doc: EmployeeDoc = { ...employee, _id: employee.id, updatedAt: now };
-  await c.employees.replaceOne({ _id: employee.id }, doc, { upsert: true });
-  return employee;
+  const normalized: Employee = {
+    ...employee,
+    category: inferCategory(employee.payType, employee.category),
+    departmentName: employee.departmentName || employee.section || "",
+  };
+  const existing = await c.employees.findOne({ _id: normalized.id });
+  const doc: EmployeeDoc = { ...normalized, _id: normalized.id, updatedAt: now };
+  await c.employees.replaceOne({ _id: normalized.id }, doc, { upsert: true });
+  try {
+    const { writeAudit } = await import("./hrm-store");
+    await writeAudit(
+      existing ? "update" : "create",
+      "employee",
+      normalized.id,
+      "admin",
+      normalized.name
+    );
+  } catch {
+    /* optional */
+  }
+  return normalized;
 }
 
 export async function deleteEmployee(id: string) {
   await ensureReady();
   const c = await collections();
   await c.employees.updateOne(
+    { _id: id },
+    { $set: { status: "inactive", updatedAt: new Date().toISOString() } }
+  );
+}
+
+export async function listDepartments(includeInactive = false): Promise<Department[]> {
+  await ensureReady();
+  const c = await collections();
+  const filter = includeInactive ? {} : { status: "active" as const };
+  const docs = await c.departments.find(filter).toArray();
+  return docs.map(toDepartment).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function upsertDepartment(dept: Department): Promise<Department> {
+  await ensureReady();
+  const c = await collections();
+  const now = new Date().toISOString();
+  const doc: DepartmentDoc = { ...dept, _id: dept.id, updatedAt: now };
+  await c.departments.replaceOne({ _id: dept.id }, doc, { upsert: true });
+  return dept;
+}
+
+export async function deleteDepartment(id: string) {
+  await ensureReady();
+  const c = await collections();
+  await c.departments.updateOne(
+    { _id: id },
+    { $set: { status: "inactive", updatedAt: new Date().toISOString() } }
+  );
+}
+
+export async function listDesignations(includeInactive = false): Promise<Designation[]> {
+  await ensureReady();
+  const c = await collections();
+  const filter = includeInactive ? {} : { status: "active" as const };
+  const docs = await c.designations.find(filter).toArray();
+  return docs.map(toDesignation).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function upsertDesignation(desig: Designation): Promise<Designation> {
+  await ensureReady();
+  const c = await collections();
+  const now = new Date().toISOString();
+  const doc: DesignationDoc = { ...desig, _id: desig.id, updatedAt: now };
+  await c.designations.replaceOne({ _id: desig.id }, doc, { upsert: true });
+  return desig;
+}
+
+export async function deleteDesignation(id: string) {
+  await ensureReady();
+  const c = await collections();
+  await c.designations.updateOne(
     { _id: id },
     { $set: { status: "inactive", updatedAt: new Date().toISOString() } }
   );

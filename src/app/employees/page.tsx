@@ -2,7 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Pencil, Search, Trash2, X } from "lucide-react";
-import type { Employee, HourFactor, PayType } from "@/lib/types";
+import type {
+  Department,
+  Designation,
+  Employee,
+  EmployeeCategory,
+  HourFactor,
+  PayType,
+} from "@/lib/types";
 import { formatBDTCurrency, formatDate } from "@/lib/format";
 import { computeSalary8, computeBreakdown, computeOtRate } from "@/lib/payroll";
 import { downloadExcel, round2 } from "@/lib/excel";
@@ -14,6 +21,8 @@ const EMPTY: Partial<Employee> = {
   bankAccount: "",
   designation: "",
   section: "",
+  departmentName: "",
+  category: "labour",
   joiningDate: new Date().toISOString().slice(0, 10),
   payType: "wages",
   salary12: 14500,
@@ -27,9 +36,13 @@ const EMPTY: Partial<Employee> = {
 export default function EmployeesPage() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [sections, setSections] = useState<string[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [designations, setDesignations] = useState<Designation[]>([]);
   const [q, setQ] = useState("");
   const [section, setSection] = useState("");
+  const [departmentId, setDepartmentId] = useState("");
   const [payType, setPayType] = useState("");
+  const [category, setCategory] = useState("");
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState<Partial<Employee>>(EMPTY);
@@ -40,17 +53,23 @@ export default function EmployeesPage() {
     const params = new URLSearchParams();
     if (q) params.set("q", q);
     if (section) params.set("section", section);
+    if (departmentId) params.set("departmentId", departmentId);
     if (payType) params.set("payType", payType);
-    const [empRes, setRes] = await Promise.all([
+    if (category) params.set("category", category);
+    const [empRes, setRes, desigRes] = await Promise.all([
       fetch(`/api/employees?${params}`),
       fetch("/api/settings"),
+      fetch("/api/designations?all=1"),
     ]);
     const empData = await empRes.json();
     const setData = await setRes.json();
+    const desigData = await desigRes.json();
     setEmployees(empData.employees || []);
+    setDepartments(empData.departments || []);
     setSections(setData.sections || []);
+    setDesignations(desigData.designations || []);
     setLoading(false);
-  }, [q, section, payType]);
+  }, [q, section, departmentId, payType, category]);
 
   useEffect(() => {
     const t = setTimeout(load, 200);
@@ -74,10 +93,20 @@ export default function EmployeesPage() {
   async function saveEmployee(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
+    const dept = departments.find((d) => d.id === form.departmentId);
+    const payload = {
+      ...form,
+      section: form.section || dept?.name || form.departmentName || "",
+      departmentName: dept?.name || form.departmentName || form.section || "",
+      designation:
+        form.designation ||
+        designations.find((d) => d.id === form.designationId)?.name ||
+        "",
+    };
     await fetch("/api/employees", {
       method: form.id ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
+      body: JSON.stringify(payload),
     });
     setSaving(false);
     setModalOpen(false);
@@ -92,7 +121,15 @@ export default function EmployeesPage() {
   }
 
   function openCreate() {
-    setForm({ ...EMPTY, section: section || sections[0] || "Dyeing Operator" });
+    const firstDept = departments.find((d) => d.status === "active");
+    setForm({
+      ...EMPTY,
+      section: section || firstDept?.name || sections[0] || "Dyeing Operator",
+      departmentId: departmentId || firstDept?.id,
+      departmentName: firstDept?.name || section || sections[0] || "",
+      category: (category as EmployeeCategory) || "labour",
+      payType: (payType as PayType) || "wages",
+    });
     setModalOpen(true);
   }
 
@@ -104,11 +141,13 @@ export default function EmployeesPage() {
   function exportExcel() {
     const rows = employees.map((e, i) => ({
       SL: i + 1,
+      Category: e.category === "officer" ? "Officer" : "Labour",
       "Pay Type": e.payType === "salary" ? "Salary" : "Wages",
       Status: e.status,
       "Card No": e.cardNo,
       "Employee Name": e.name,
       Designation: e.designation,
+      Department: e.departmentName || e.section,
       Section: e.section,
       "Bank Account": e.bankAccount,
       "Joining Date": e.joiningDate,
@@ -129,7 +168,10 @@ export default function EmployeesPage() {
         <div>
           <p>Master records</p>
           <h1>Employees</h1>
-          <p>Card numbers, bank accounts, designations, and monthly salary (12H).</p>
+          <p>
+            Departments, designations, Officer/Labour category, card numbers, and monthly
+            salary (12H).
+          </p>
         </div>
         <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap" }}>
           <ExcelDownloadButton
@@ -162,19 +204,38 @@ export default function EmployeesPage() {
           </div>
         </div>
         <div className="field">
-          <label htmlFor="section">Section</label>
+          <label htmlFor="department">Department</label>
           <select
-            id="section"
+            id="department"
             className="select-input"
-            value={section}
-            onChange={(e) => setSection(e.target.value)}
+            value={departmentId}
+            onChange={(e) => {
+              setDepartmentId(e.target.value);
+              const d = departments.find((x) => x.id === e.target.value);
+              setSection(d?.name || "");
+            }}
           >
-            <option value="">All sections</option>
-            {sections.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
+            <option value="">All departments</option>
+            {departments
+              .filter((d) => d.status === "active")
+              .map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="categoryFilter">Category</label>
+          <select
+            id="categoryFilter"
+            className="select-input"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+          >
+            <option value="">All categories</option>
+            <option value="officer">Officer</option>
+            <option value="labour">Labour</option>
           </select>
         </div>
         <div className="field">
@@ -195,7 +256,9 @@ export default function EmployeesPage() {
       <section className="panel">
         <div className="panel-head">
           <h2>
-            {loading ? "Loading…" : `${employees.filter((e) => e.status === "active").length} active`}
+            {loading
+              ? "Loading…"
+              : `${employees.filter((e) => e.status === "active").length} active`}
           </h2>
           <span className="badge badge-muted">{employees.length} total</span>
         </div>
@@ -205,8 +268,8 @@ export default function EmployeesPage() {
               <tr>
                 <th>Card</th>
                 <th>Name</th>
-                <th>Type</th>
-                <th>Section</th>
+                <th>Category</th>
+                <th>Department</th>
                 <th>Designation</th>
                 <th>Joined</th>
                 <th className="num">Monthly</th>
@@ -219,77 +282,87 @@ export default function EmployeesPage() {
               {loading && (
                 <tr>
                   <td colSpan={10}>
-                    <div className="empty-state">
-                      Loading Excel employee list… first compile can take up to a minute.
-                    </div>
+                    <div className="empty-state">Loading employee list…</div>
                   </td>
                 </tr>
               )}
               {!loading &&
                 employees.map((emp) => (
-                <tr key={emp.id} style={{ opacity: emp.status === "inactive" ? 0.55 : 1 }}>
-                  <td>{emp.cardNo}</td>
-                  <td>
-                    <strong>{emp.name}</strong>
-                    <div style={{ fontSize: "0.75rem", color: "#6b828c" }}>
-                      {emp.bankAccount || "No bank account"}
-                    </div>
-                  </td>
-                  <td>
-                    <span
-                      className={`badge ${
-                        emp.payType === "salary" ? "badge-gold" : "badge-teal"
-                      }`}
-                    >
-                      {emp.payType === "salary" ? "Salary" : "Wages"}
-                    </span>
-                  </td>
-                  <td>
-                    <span className="badge badge-muted">{emp.section}</span>
-                  </td>
-                  <td>{emp.designation}</td>
-                  <td>{formatDate(emp.joiningDate)}</td>
-                  <td className="num">{formatBDTCurrency(emp.salary12)}</td>
-                  <td>
-                    {emp.payType === "salary"
-                      ? "Full"
-                      : emp.hourFactor === "same"
-                        ? "Same"
-                        : `${emp.hourFactor}H`}
-                  </td>
-                  <td>
-                    <span
-                      className={`badge ${emp.status === "active" ? "badge-success" : "badge-muted"}`}
-                    >
-                      {emp.status}
-                    </span>
-                  </td>
-                  <td>
-                    <div style={{ display: "flex", gap: 6 }}>
-                      <button
-                        type="button"
-                        className="btn btn-ghost"
-                        style={{ minHeight: 36, padding: "0.3rem 0.55rem" }}
-                        onClick={() => openEdit(emp)}
-                        aria-label={`Edit ${emp.name}`}
+                  <tr
+                    key={emp.id}
+                    style={{ opacity: emp.status === "inactive" ? 0.55 : 1 }}
+                  >
+                    <td>{emp.cardNo}</td>
+                    <td>
+                      <strong>{emp.name}</strong>
+                      <div style={{ fontSize: "0.75rem", color: "#6b828c" }}>
+                        {emp.payType === "salary" ? "Salary" : "Wages"}
+                        {emp.bankAccount ? ` · ${emp.bankAccount}` : ""}
+                      </div>
+                    </td>
+                    <td>
+                      <span
+                        className={`badge ${
+                          emp.category === "officer" ? "badge-gold" : "badge-teal"
+                        }`}
                       >
-                        <Pencil size={15} />
-                      </button>
-                      {emp.status === "active" && (
+                        {emp.category === "officer" ? "Officer" : "Labour"}
+                      </span>
+                    </td>
+                    <td>
+                      <span className="badge badge-muted">
+                        {emp.departmentName || emp.section}
+                      </span>
+                    </td>
+                    <td>{emp.designation}</td>
+                    <td>{formatDate(emp.joiningDate)}</td>
+                    <td className="num">{formatBDTCurrency(emp.salary12)}</td>
+                    <td>
+                      {emp.payType === "salary"
+                        ? "Full"
+                        : emp.hourFactor === "same"
+                          ? "Same"
+                          : `${emp.hourFactor}H`}
+                    </td>
+                    <td>
+                      <span
+                        className={`badge ${
+                          emp.status === "active" ? "badge-success" : "badge-muted"
+                        }`}
+                      >
+                        {emp.status}
+                      </span>
+                    </td>
+                    <td>
+                      <div style={{ display: "flex", gap: 6 }}>
                         <button
                           type="button"
                           className="btn btn-ghost"
-                          style={{ minHeight: 36, padding: "0.3rem 0.55rem", color: "#b42318" }}
-                          onClick={() => removeEmployee(emp.id)}
-                          aria-label={`Deactivate ${emp.name}`}
+                          style={{ minHeight: 36, padding: "0.3rem 0.55rem" }}
+                          onClick={() => openEdit(emp)}
+                          aria-label={`Edit ${emp.name}`}
                         >
-                          <Trash2 size={15} />
+                          <Pencil size={15} />
                         </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                        {emp.status === "active" && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost"
+                            style={{
+                              minHeight: 36,
+                              padding: "0.3rem 0.55rem",
+                              color: "#b42318",
+                            }}
+                            onClick={() => removeEmployee(emp.id)}
+                            aria-label={`Deactivate ${emp.name}`}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
               {!loading && employees.length === 0 && (
                 <tr>
                   <td colSpan={10}>
@@ -305,7 +378,11 @@ export default function EmployeesPage() {
       </section>
 
       {modalOpen && (
-        <div className="modal-backdrop" role="presentation" onClick={() => setModalOpen(false)}>
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={() => setModalOpen(false)}
+        >
           <div
             className="modal"
             role="dialog"
@@ -314,8 +391,14 @@ export default function EmployeesPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="modal-head">
-              <h3 id="emp-modal-title">{form.id ? "Edit employee" : "Add employee"}</h3>
-              <button type="button" className="btn btn-ghost" onClick={() => setModalOpen(false)}>
+              <h3 id="emp-modal-title">
+                {form.id ? "Edit employee" : "Add employee"}
+              </h3>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setModalOpen(false)}
+              >
                 <X size={18} />
               </button>
             </div>
@@ -341,19 +424,70 @@ export default function EmployeesPage() {
                     />
                   </div>
                   <div className="field">
-                    <label htmlFor="section">Section</label>
+                    <label htmlFor="deptSelect">Department</label>
+                    <select
+                      id="deptSelect"
+                      value={form.departmentId || ""}
+                      onChange={(e) => {
+                        const d = departments.find((x) => x.id === e.target.value);
+                        setForm({
+                          ...form,
+                          departmentId: e.target.value || undefined,
+                          departmentName: d?.name || "",
+                          section: d?.name || form.section || "",
+                        });
+                      }}
+                    >
+                      <option value="">Select department…</option>
+                      {departments
+                        .filter((d) => d.status === "active")
+                        .map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.name}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label htmlFor="section">Section (payroll)</label>
                     <input
                       id="section"
                       list="section-list"
                       required
                       value={form.section || ""}
-                      onChange={(e) => setForm({ ...form, section: e.target.value })}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          section: e.target.value,
+                          departmentName: form.departmentName || e.target.value,
+                        })
+                      }
                     />
                     <datalist id="section-list">
                       {sections.map((s) => (
                         <option key={s} value={s} />
                       ))}
                     </datalist>
+                  </div>
+                  <div className="field">
+                    <label htmlFor="category">Category</label>
+                    <select
+                      id="category"
+                      value={form.category || "labour"}
+                      onChange={(e) => {
+                        const cat = e.target.value as EmployeeCategory;
+                        const pt = cat === "officer" ? "salary" : "wages";
+                        setForm({
+                          ...form,
+                          category: cat,
+                          payType: pt,
+                          hourFactor: pt === "salary" ? "same" : form.hourFactor || 11.5,
+                        });
+                      }}
+                    >
+                      <option value="labour">Labour</option>
+                      <option value="officer">Officer</option>
+                    </select>
                   </div>
                   <div className="field">
                     <label htmlFor="payType">Pay type</label>
@@ -365,6 +499,7 @@ export default function EmployeesPage() {
                         setForm({
                           ...form,
                           payType: pt,
+                          category: pt === "salary" ? "officer" : "labour",
                           hourFactor: pt === "salary" ? "same" : form.hourFactor || 11.5,
                         });
                       }}
@@ -374,12 +509,38 @@ export default function EmployeesPage() {
                     </select>
                   </div>
                   <div className="field">
+                    <label htmlFor="designationSelect">Designation master</label>
+                    <select
+                      id="designationSelect"
+                      value={form.designationId || ""}
+                      onChange={(e) => {
+                        const d = designations.find((x) => x.id === e.target.value);
+                        setForm({
+                          ...form,
+                          designationId: e.target.value || undefined,
+                          designation: d?.name || form.designation || "",
+                        });
+                      }}
+                    >
+                      <option value="">Select or type below…</option>
+                      {designations
+                        .filter((d) => d.status === "active")
+                        .map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.name}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  <div className="field">
                     <label htmlFor="designation">Designation</label>
                     <input
                       id="designation"
                       required
                       value={form.designation || ""}
-                      onChange={(e) => setForm({ ...form, designation: e.target.value })}
+                      onChange={(e) =>
+                        setForm({ ...form, designation: e.target.value })
+                      }
                     />
                   </div>
                   <div className="field">
@@ -387,7 +548,9 @@ export default function EmployeesPage() {
                     <input
                       id="bank"
                       value={form.bankAccount || ""}
-                      onChange={(e) => setForm({ ...form, bankAccount: e.target.value })}
+                      onChange={(e) =>
+                        setForm({ ...form, bankAccount: e.target.value })
+                      }
                     />
                   </div>
                   <div className="field">
@@ -396,7 +559,9 @@ export default function EmployeesPage() {
                       id="joining"
                       type="date"
                       value={form.joiningDate || ""}
-                      onChange={(e) => setForm({ ...form, joiningDate: e.target.value })}
+                      onChange={(e) =>
+                        setForm({ ...form, joiningDate: e.target.value })
+                      }
                     />
                   </div>
                   <div className="field">
@@ -407,7 +572,9 @@ export default function EmployeesPage() {
                       min={0}
                       required
                       value={form.salary12 ?? 0}
-                      onChange={(e) => setForm({ ...form, salary12: Number(e.target.value) })}
+                      onChange={(e) =>
+                        setForm({ ...form, salary12: Number(e.target.value) })
+                      }
                     />
                   </div>
                   <div className="field">
@@ -434,7 +601,9 @@ export default function EmployeesPage() {
                       id="medical"
                       type="number"
                       value={form.medical ?? 750}
-                      onChange={(e) => setForm({ ...form, medical: Number(e.target.value) })}
+                      onChange={(e) =>
+                        setForm({ ...form, medical: Number(e.target.value) })
+                      }
                     />
                   </div>
                   <div className="field">
@@ -443,7 +612,9 @@ export default function EmployeesPage() {
                       id="conveyance"
                       type="number"
                       value={form.conveyance ?? 450}
-                      onChange={(e) => setForm({ ...form, conveyance: Number(e.target.value) })}
+                      onChange={(e) =>
+                        setForm({ ...form, conveyance: Number(e.target.value) })
+                      }
                     />
                   </div>
                   <div className="field">
@@ -452,7 +623,9 @@ export default function EmployeesPage() {
                       id="food"
                       type="number"
                       value={form.food ?? 1250}
-                      onChange={(e) => setForm({ ...form, food: Number(e.target.value) })}
+                      onChange={(e) =>
+                        setForm({ ...form, food: Number(e.target.value) })
+                      }
                     />
                   </div>
                   <div className="field">
@@ -481,7 +654,11 @@ export default function EmployeesPage() {
                 </div>
               </div>
               <div className="modal-actions">
-                <button type="button" className="btn btn-secondary" onClick={() => setModalOpen(false)}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setModalOpen(false)}
+                >
                   Cancel
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={saving}>
