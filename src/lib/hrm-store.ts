@@ -15,7 +15,6 @@ import type {
   OtDailyLog,
   PerformanceReview,
   AppNotification,
-  NotificationKind,
   AuditEntry,
   RosterEntry,
   Shift,

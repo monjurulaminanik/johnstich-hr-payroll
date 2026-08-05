@@ -81,18 +81,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [headcount, setHeadcount] = useState("202");
   const [unread, setUnread] = useState(0);
 
+  const isLogin = pathname === "/login";
+
   useEffect(() => {
-    if (pathname === "/login") return;
+    if (isLogin) return;
     let cancelled = false;
     fetch("/api/auth/me")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!cancelled && d) setUser(d.user);
       });
-  }, [pathname]);
+    return () => {
+      cancelled = true;
+    };
+  }, [isLogin]);
 
   useEffect(() => {
-    if (pathname === "/login") return;
+    if (isLogin) return;
     let cancelled = false;
     // Lightweight counts when entering the app (not on every route change)
     fetch("/api/stats")
@@ -105,9 +110,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [pathname === "/login"]);
+  }, [isLogin]);
 
-  if (pathname === "/login") {
+  if (isLogin) {
     return <>{children}</>;
   }
 

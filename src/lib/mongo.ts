@@ -127,7 +127,6 @@ export function inferCategory(payType?: string, category?: EmployeeCategory): Em
 }
 
 declare global {
-  // eslint-disable-next-line
   var __johnstichMongo: {
     client: MongoClient;
     db: Db;

@@ -4,7 +4,6 @@ import type {
   Department,
   Designation,
   Employee,
-  EmployeeCategory,
   PayrollPeriod,
   PayrollRun,
 } from "./types";
