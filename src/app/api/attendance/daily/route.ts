@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { listPunches, upsertPunch } from "@/lib/hrm-store";
-import { getDbSnapshot } from "@/lib/store";
+import { getAppMeta } from "@/lib/store";
 import { mergeZktecoConfig, publicZktecoView } from "@/lib/zkteco";
 
 export const dynamic = "force-dynamic";
@@ -11,10 +11,11 @@ export async function GET(req: NextRequest) {
     searchParams.get("from") || new Date().toISOString().slice(0, 10);
   const to = searchParams.get("to") || from;
   const employeeId = searchParams.get("employeeId") || undefined;
-  const punches = await listPunches(from, to, employeeId);
-
-  const db = await getDbSnapshot();
-  const zktecoCfg = mergeZktecoConfig(db.settings.zkteco);
+  const [punches, meta] = await Promise.all([
+    listPunches(from, to, employeeId),
+    getAppMeta(),
+  ]);
+  const zktecoCfg = mergeZktecoConfig(meta.settings.zkteco);
 
   return NextResponse.json({
     punches,

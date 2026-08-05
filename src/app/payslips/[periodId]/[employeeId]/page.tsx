@@ -142,27 +142,38 @@ export default function PayslipPage() {
               <span>{formatBDTCurrency(line.salary12, 2)}</span>
             </div>
             <div className="money-row">
-              <span>Monthly (8H)</span>
+              <span>Base pay (8H)</span>
               <span>{formatBDTCurrency(line.salary8, 2)}</span>
             </div>
-            <div className="money-row">
-              <span>Basic</span>
+            <p
+              style={{
+                margin: "0.35rem 0 0.65rem",
+                fontSize: "0.75rem",
+                color: "#6b828c",
+                lineHeight: 1.35,
+              }}
+            >
+              Breakdown of base pay (not added again to net): Basic + House rent + allowances =
+              Base pay (8H).
+            </p>
+            <div className="money-row" style={{ paddingLeft: "0.5rem", opacity: 0.95 }}>
+              <span>↳ Basic</span>
               <span>{formatBDTCurrency(line.basic, 2)}</span>
             </div>
-            <div className="money-row">
-              <span>House rent</span>
+            <div className="money-row" style={{ paddingLeft: "0.5rem", opacity: 0.95 }}>
+              <span>↳ House rent</span>
               <span>{formatBDTCurrency(line.houseRent, 2)}</span>
             </div>
-            <div className="money-row">
-              <span>Medical</span>
+            <div className="money-row" style={{ paddingLeft: "0.5rem", opacity: 0.95 }}>
+              <span>↳ Medical</span>
               <span>{formatBDTCurrency(line.medical, 2)}</span>
             </div>
-            <div className="money-row">
-              <span>Conveyance</span>
+            <div className="money-row" style={{ paddingLeft: "0.5rem", opacity: 0.95 }}>
+              <span>↳ Conveyance</span>
               <span>{formatBDTCurrency(line.conveyance, 2)}</span>
             </div>
-            <div className="money-row">
-              <span>Food</span>
+            <div className="money-row" style={{ paddingLeft: "0.5rem", opacity: 0.95 }}>
+              <span>↳ Food</span>
               <span>{formatBDTCurrency(line.food, 2)}</span>
             </div>
           </div>

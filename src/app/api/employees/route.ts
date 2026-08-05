@@ -131,6 +131,8 @@ export async function PATCH(req: NextRequest) {
     conveyance:
       body.conveyance !== undefined ? Number(body.conveyance) : existing.conveyance,
     food: body.food !== undefined ? Number(body.food) : existing.food,
+    photoUrl:
+      body.photoUrl !== undefined ? String(body.photoUrl || "") : existing.photoUrl || "",
   };
   await upsertEmployee(employee);
   return NextResponse.json({ employee });

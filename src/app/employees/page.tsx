@@ -31,7 +31,25 @@ const EMPTY: Partial<Employee> = {
   conveyance: 450,
   food: 1250,
   status: "active",
+  photoUrl: "",
 };
+
+/** Compress photo to JPEG data URL for Mongo + ID card sync */
+async function compressPhoto(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  const max = 480;
+  const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+  const w = Math.round(bitmap.width * scale);
+  const h = Math.round(bitmap.height * scale);
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas unavailable");
+  ctx.drawImage(bitmap, 0, 0, w, h);
+  bitmap.close();
+  return canvas.toDataURL("image/jpeg", 0.82);
+}
 
 export default function EmployeesPage() {
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -294,10 +312,35 @@ export default function EmployeesPage() {
                   >
                     <td>{emp.cardNo}</td>
                     <td>
-                      <strong>{emp.name}</strong>
-                      <div style={{ fontSize: "0.75rem", color: "#6b828c" }}>
-                        {emp.payType === "salary" ? "Salary" : "Wages"}
-                        {emp.bankAccount ? ` · ${emp.bankAccount}` : ""}
+                      <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                        {emp.photoUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={emp.photoUrl}
+                            alt=""
+                            width={36}
+                            height={44}
+                            style={{ objectFit: "cover", borderRadius: 6, flexShrink: 0 }}
+                          />
+                        ) : (
+                          <span
+                            style={{
+                              width: 36,
+                              height: 44,
+                              borderRadius: 6,
+                              background: "#e8eef1",
+                              flexShrink: 0,
+                              display: "inline-block",
+                            }}
+                          />
+                        )}
+                        <span>
+                          <strong>{emp.name}</strong>
+                          <div style={{ fontSize: "0.75rem", color: "#6b828c" }}>
+                            {emp.payType === "salary" ? "Salary" : "Wages"}
+                            {emp.bankAccount ? ` · ${emp.bankAccount}` : ""}
+                          </div>
+                        </span>
                       </div>
                     </td>
                     <td>
@@ -422,6 +465,62 @@ export default function EmployeesPage() {
                       value={form.cardNo || ""}
                       onChange={(e) => setForm({ ...form, cardNo: e.target.value })}
                     />
+                  </div>
+                  <div className="field" style={{ gridColumn: "1 / -1" }}>
+                    <label htmlFor="photo">Employee photo (syncs to ID card)</label>
+                    <div style={{ display: "flex", gap: "1rem", alignItems: "center", flexWrap: "wrap" }}>
+                      {form.photoUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={form.photoUrl}
+                          alt="Preview"
+                          width={72}
+                          height={90}
+                          style={{ objectFit: "cover", borderRadius: 8, border: "1px solid var(--line)" }}
+                        />
+                      ) : (
+                        <span
+                          style={{
+                            width: 72,
+                            height: 90,
+                            borderRadius: 8,
+                            background: "#e8eef1",
+                            display: "grid",
+                            placeItems: "center",
+                            fontSize: 11,
+                            color: "#6b828c",
+                          }}
+                        >
+                          No photo
+                        </span>
+                      )}
+                      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                        <input
+                          id="photo"
+                          type="file"
+                          accept="image/*"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            try {
+                              const photoUrl = await compressPhoto(file);
+                              setForm({ ...form, photoUrl });
+                            } catch {
+                              alert("Could not process photo. Try a smaller JPG/PNG.");
+                            }
+                          }}
+                        />
+                        {form.photoUrl && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost"
+                            onClick={() => setForm({ ...form, photoUrl: "" })}
+                          >
+                            Remove photo
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
                   <div className="field">
                     <label htmlFor="deptSelect">Department</label>

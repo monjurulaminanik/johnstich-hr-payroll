@@ -33,6 +33,7 @@ import {
 } from "./mongo";
 
 let bootstrapped = false;
+let mastersMigrated = false;
 
 /** Public bootstrap — indexes, seed if empty, employee master migration */
 export async function ensureAppReady() {
@@ -40,10 +41,27 @@ export async function ensureAppReady() {
 }
 
 async function ensureEmployeeMastersMigrated() {
+  if (mastersMigrated) return;
   const c = await collections();
   const deptCount = await c.departments.countDocuments();
+  // Cheap probe: skip full scan when masters already exist and employees look migrated
+  const needsBackfill = await c.employees.findOne({
+    $or: [
+      { departmentId: { $exists: false } },
+      { departmentId: "" },
+      { category: { $exists: false } },
+    ],
+  } as Record<string, unknown>);
+  if (deptCount > 0 && !needsBackfill) {
+    mastersMigrated = true;
+    return;
+  }
+
   const employees = await c.employees.find({}).toArray();
-  if (!employees.length) return;
+  if (!employees.length) {
+    mastersMigrated = true;
+    return;
+  }
 
   const now = new Date().toISOString();
 
@@ -136,6 +154,7 @@ async function ensureEmployeeMastersMigrated() {
       await c.employees.bulkWrite(ops.slice(i, i + chunk), { ordered: false });
     }
   }
+  mastersMigrated = true;
 }
 
 async function ensureReady() {
@@ -256,6 +275,31 @@ async function getMeta(): Promise<AppMetaDoc> {
   }
   if (!meta) throw new Error("Failed to load app meta from MongoDB");
   return meta;
+}
+
+/** Lightweight meta read — avoids loading all employees/attendance/runs */
+export async function getAppMeta() {
+  const meta = await getMeta();
+  return {
+    company: meta.company,
+    allowances: meta.allowances,
+    settings: {
+      ...meta.settings,
+      zkteco: mergeZktecoConfig(meta.settings?.zkteco),
+    },
+  };
+}
+
+/** Tiny counts for AppShell / nav — no full payroll snapshot */
+export async function getHeadcountStats() {
+  await ensureReady();
+  const c = await collections();
+  const [employees, wagesCount, salaryCount] = await Promise.all([
+    c.employees.countDocuments({ status: "active" }),
+    c.employees.countDocuments({ status: "active", payType: "wages" }),
+    c.employees.countDocuments({ status: "active", payType: "salary" }),
+  ]);
+  return { employees, wagesCount, salaryCount };
 }
 
 export async function getDbSnapshot(): Promise<AppDatabase> {
@@ -611,6 +655,7 @@ export async function resetFromSeed(): Promise<{
   payrollLines: number;
 }> {
   bootstrapped = false;
+  mastersMigrated = false;
   const seed = createSeedDatabase();
   await writeFullDatabase(seed);
 

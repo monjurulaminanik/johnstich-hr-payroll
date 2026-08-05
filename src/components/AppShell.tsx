@@ -83,16 +83,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (pathname === "/login") return;
+    let cancelled = false;
     fetch("/api/auth/me")
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d && setUser(d.user));
-    fetch("/api/dashboard")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d?.stats?.employees && setHeadcount(String(d.stats.employees)));
-    fetch("/api/notifications?unread=1")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d && setUnread(d.unread || 0));
+      .then((d) => {
+        if (!cancelled && d) setUser(d.user);
+      });
   }, [pathname]);
+
+  useEffect(() => {
+    if (pathname === "/login") return;
+    let cancelled = false;
+    // Lightweight counts when entering the app (not on every route change)
+    fetch("/api/stats")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (cancelled || !d) return;
+        if (d.employees) setHeadcount(String(d.employees));
+        setUnread(d.unread || 0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname === "/login"]);
 
   if (pathname === "/login") {
     return <>{children}</>;

@@ -1729,11 +1729,19 @@ textarea {
   .topbar,
   .toolbar,
   .btn,
-  .no-print {
+  .no-print,
+  .report-tabs {
     display: none !important;
   }
   .app-shell {
     display: block;
+  }
+  .main-col,
+  .page-content {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
   }
   .page-content {
     padding: 0;
@@ -1741,4 +1749,72 @@ textarea {
   body {
     background: white;
   }
+  .print-only {
+    display: block !important;
+  }
+  .report-sheet {
+    box-shadow: none !important;
+    border: none !important;
+  }
+  .report-table {
+    font-size: 11px;
+  }
+  .report-table th {
+    background: #0f7a4a !important;
+    color: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
+.print-only {
+  display: none;
+}
+
+.report-print-header {
+  text-align: center;
+  margin-bottom: 1rem;
+}
+.report-print-header h1 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.report-print-header h2 {
+  margin: 0.35rem 0;
+  font-size: 1.05rem;
+}
+.report-print-header p {
+  margin: 0.2rem 0;
+  color: #555;
+  font-size: 0.85rem;
+}
+
+.report-tabs {
+  display: flex;
+  gap: 0.45rem;
+  margin-bottom: 0.85rem;
+  flex-wrap: wrap;
+}
+.report-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 999px;
+  padding: 0.45rem 0.95rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+  color: var(--ink-soft);
+}
+.report-tab.active {
+  background: rgba(0, 150, 214, 0.12);
+  border-color: rgba(0, 150, 214, 0.45);
+  color: var(--cyan-deep);
+}
+
+.bank-table thead th {
+  background: linear-gradient(135deg, #0f7a4a, #14965a);
+  color: #fff;
 }

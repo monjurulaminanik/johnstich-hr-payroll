@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import {
-  getDbSnapshot,
+  getAppMeta,
   getSections,
   resetFromSeed,
   updateMeta,
@@ -10,13 +10,16 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const db = await getDbSnapshot();
-  const health = await mongoHealth();
+  const [meta, sections, health] = await Promise.all([
+    getAppMeta(),
+    getSections(),
+    mongoHealth(),
+  ]);
   return NextResponse.json({
-    company: db.company,
-    allowances: db.allowances,
-    settings: db.settings,
-    sections: await getSections(),
+    company: meta.company,
+    allowances: meta.allowances,
+    settings: meta.settings,
+    sections,
     storage: "mongodb",
     health,
   });

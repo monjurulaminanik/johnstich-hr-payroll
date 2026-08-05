@@ -1,30 +1,28 @@
 import { NextResponse } from "next/server";
 import {
-  getDbSnapshot,
-  listEmployees,
   listPeriods,
   getSections,
-  generatePayrollRun,
   getPayrollRun,
-  mongoHealth,
+  getHeadcountStats,
+  getAppMeta,
+  listEmployees,
 } from "@/lib/store";
 import { summarizeLines } from "@/lib/payroll";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const db = await getDbSnapshot();
-  const periods = await listPeriods();
-  const activePeriod = periods[0];
-  let run = activePeriod ? await getPayrollRun(activePeriod.id) : undefined;
-  if (activePeriod && !run) {
-    run = await generatePayrollRun(activePeriod.id);
-  }
+  const [meta, periods, counts, sections] = await Promise.all([
+    getAppMeta(),
+    listPeriods(),
+    getHeadcountStats(),
+    getSections(),
+  ]);
 
-  const employees = await listEmployees();
-  const sections = await getSections();
+  const activePeriod = periods[0];
+  const run = activePeriod ? await getPayrollRun(activePeriod.id) : undefined;
+  // Do not auto-generate payroll on dashboard — keeps GET fast
   const summary = run ? summarizeLines(run.lines) : null;
-  const health = await mongoHealth();
 
   const attendanceRate =
     run && run.lines.length
@@ -32,18 +30,17 @@ export async function GET() {
         run.lines.length
       : 0;
 
-  const wagesCount = employees.filter((e) => (e.payType || "wages") === "wages").length;
-  const salaryCount = employees.filter((e) => e.payType === "salary").length;
+  // Only 8 recent employees (projection via list + slice)
+  const recent = (await listEmployees()).slice(0, 8);
 
   return NextResponse.json({
-    company: db.company,
+    company: meta.company,
     period: activePeriod || null,
     storage: "mongodb",
-    health,
     stats: {
-      employees: employees.length,
-      wagesCount,
-      salaryCount,
+      employees: counts.employees,
+      wagesCount: counts.wagesCount,
+      salaryCount: counts.salaryCount,
       sections: sections.length,
       netPayable: summary?.grand.netPayable || 0,
       otAmount: summary?.grand.otAmount || 0,
@@ -52,9 +49,10 @@ export async function GET() {
       attendanceRate,
       wagesNet: summary?.byPayType?.wages?.netPayable || 0,
       salaryNet: summary?.byPayType?.salary?.netPayable || 0,
+      payrollReady: Boolean(run),
     },
     sectionBreakdown: summary?.bySection || [],
     byPayType: summary?.byPayType || null,
-    recentEmployees: employees.slice(0, 8),
+    recentEmployees: recent,
   });
 }

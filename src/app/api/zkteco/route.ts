@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDbSnapshot, updateMeta } from "@/lib/store";
+import { getAppMeta, updateMeta } from "@/lib/store";
 import {
   DEFAULT_ZKTECO_CONFIG,
   mergeZktecoConfig,
@@ -14,15 +14,15 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 async function readConfig(): Promise<ZktecoConfig> {
-  const db = await getDbSnapshot();
-  return mergeZktecoConfig(db.settings.zkteco);
+  const meta = await getAppMeta();
+  return mergeZktecoConfig(meta.settings.zkteco);
 }
 
 async function writeConfig(cfg: ZktecoConfig) {
-  const db = await getDbSnapshot();
+  const meta = await getAppMeta();
   await updateMeta({
     settings: {
-      ...db.settings,
+      ...meta.settings,
       zkteco: cfg,
     },
   });

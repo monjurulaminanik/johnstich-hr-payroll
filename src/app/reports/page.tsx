@@ -1,362 +1,368 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { useEffect, useMemo, useState } from "react";
+import { Download, FileSpreadsheet, Printer, Filter } from "lucide-react";
 import { formatBDTCurrency } from "@/lib/format";
 import { downloadExcel, round2 } from "@/lib/excel";
 import { ExcelDownloadButton } from "@/components/ExcelDownloadButton";
 import type { PayrollLine } from "@/lib/types";
 
-const COLORS = [
-  "#007aff",
-  "#c41e5a",
-  "#34c759",
-  "#ff9500",
-  "#af52de",
-  "#0096d6",
-  "#ffcc00",
-  "#ff3b30",
-  "#5ac8fa",
-  "#ff2d55",
-];
+type ReportTab = "payroll" | "bank";
 
 export default function ReportsPage() {
+  const [tab, setTab] = useState<ReportTab>("payroll");
   const [periodId, setPeriodId] = useState("");
+  const [periodLabel, setPeriodLabel] = useState("");
   const [periods, setPeriods] = useState<Array<{ id: string; label: string }>>([]);
   const [lines, setLines] = useState<PayrollLine[]>([]);
-  const [summary, setSummary] = useState<{
-    bySection: Array<{
-      section: string;
-      count: number;
-      totalSalary: number;
-      otAmount: number;
-      netPayable: number;
-      advance: number;
-      salary12?: number;
-    }>;
-    grand: {
-      count: number;
-      totalSalary: number;
-      otAmount: number;
-      netPayable: number;
-      advance: number;
-      canteen: number;
-      salary12: number;
-    };
-  } | null>(null);
-  const [hrm, setHrm] = useState<{
-    leavePending: number;
-    leaveApproved: number;
-    otHoursMonth: number;
-    holidaysYear: number;
-    deptCount: number;
-  } | null>(null);
+  const [company, setCompany] = useState({ name: "", address: "" });
+  const [section, setSection] = useState("");
+  const [payType, setPayType] = useState("");
+  const [q, setQ] = useState("");
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/payroll")
-      .then((r) => r.json())
-      .then((d) => {
-        setPeriods(d.periods || []);
-        if (d.periods?.[0]) setPeriodId(d.periods[0].id);
-      });
-
-    const now = new Date();
-    Promise.all([
-      fetch("/api/leave?status=pending").then((r) => r.json()),
-      fetch("/api/leave?status=approved").then((r) => r.json()),
-      fetch(
-        `/api/overtime?view=monthly&year=${now.getFullYear()}&month=${now.getMonth() + 1}`
-      ).then((r) => r.json()),
-      fetch(`/api/holidays?year=${now.getFullYear()}`).then((r) => r.json()),
-      fetch("/api/departments").then((r) => r.json()),
-    ]).then(([pending, approved, ot, hol, dept]) => {
-      const otHours = (ot.monthly || []).reduce(
-        (s: number, m: { otHours: number }) => s + m.otHours,
-        0
-      );
-      setHrm({
-        leavePending: (pending.applications || []).length,
-        leaveApproved: (approved.applications || []).length,
-        otHoursMonth: otHours,
-        holidaysYear: (hol.holidays || []).length,
-        deptCount: (dept.departments || []).length,
-      });
-    });
+    Promise.all([fetch("/api/payroll").then((r) => r.json()), fetch("/api/settings").then((r) => r.json())]).then(
+      ([payroll, settings]) => {
+        setPeriods(payroll.periods || []);
+        if (payroll.periods?.[0]) {
+          setPeriodId(payroll.periods[0].id);
+          setPeriodLabel(payroll.periods[0].label);
+        }
+        setCompany(settings.company || { name: "", address: "" });
+      }
+    );
   }, []);
 
   useEffect(() => {
     if (!periodId) return;
+    setLoading(true);
     fetch(`/api/payroll?periodId=${periodId}`)
       .then((r) => r.json())
       .then((d) => {
-        setSummary(d.summary);
         setLines(d.run?.lines || []);
+        setPeriodLabel(d.period?.label || periodId);
+        setLoading(false);
       });
   }, [periodId]);
 
-  if (!summary) return <div className="loading">Building section reports…</div>;
+  const sections = useMemo(
+    () => [...new Set(lines.map((l) => l.section).filter(Boolean))].sort(),
+    [lines]
+  );
 
-  const pieData = summary.bySection.map((s) => ({
-    name: s.section,
-    value: Math.round(s.netPayable),
-  }));
-
-  function exportExcel() {
-    const sectionRows = summary!.bySection.map((s) => ({
-      Section: s.section,
-      Headcount: s.count,
-      "Contract (12H)": round2(s.salary12 || 0),
-      Earned: round2(s.totalSalary),
-      OT: round2(s.otAmount),
-      Advance: round2(s.advance),
-      "Net Payable": round2(s.netPayable),
-      "Avg Net": round2(s.netPayable / Math.max(s.count, 1)),
-    }));
-    sectionRows.push({
-      Section: "GRAND TOTAL",
-      Headcount: summary!.grand.count,
-      "Contract (12H)": round2(summary!.grand.salary12),
-      Earned: round2(summary!.grand.totalSalary),
-      OT: round2(summary!.grand.otAmount),
-      Advance: round2(summary!.grand.advance),
-      "Net Payable": round2(summary!.grand.netPayable),
-      "Avg Net": round2(summary!.grand.netPayable / Math.max(summary!.grand.count, 1)),
+  const filtered = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return lines.filter((l) => {
+      if (section && l.section !== section) return false;
+      if (payType === "wages" || payType === "salary") {
+        if ((l.payType || "wages") !== payType) return false;
+      }
+      if (!s) return true;
+      return (
+        l.name.toLowerCase().includes(s) ||
+        l.cardNo.includes(s) ||
+        (l.bankAccount || "").includes(s) ||
+        l.designation.toLowerCase().includes(s)
+      );
     });
+  }, [lines, section, payType, q]);
 
-    const detailRows = lines.map((l, i) => ({
+  const totals = useMemo(() => {
+    return filtered.reduce(
+      (a, l) => ({
+        gross: a.gross + l.totalSalary + l.otAmount,
+        deductions: a.deductions + l.advance + l.canteen,
+        net: a.net + l.netPayable,
+        otHours: a.otHours + l.otHours,
+      }),
+      { gross: 0, deductions: 0, net: 0, otHours: 0 }
+    );
+  }, [filtered]);
+
+  function exportPayrollExcel() {
+    const rows = filtered.map((l, i) => ({
       SL: i + 1,
-      "Pay Type": l.payType === "salary" ? "Salary" : "Wages",
-      Section: l.section,
-      "Card No": l.cardNo,
-      Name: l.name,
+      "Employee Name": l.name,
+      "Employee ID": l.cardNo,
+      Department: l.section,
       Designation: l.designation,
-      "Monthly (12H)": round2(l.salary12),
-      Earned: round2(l.totalSalary),
+      "Pay Period": periodLabel,
+      "Gross Pay": round2(l.totalSalary + l.otAmount),
+      Deductions: round2(l.advance + l.canteen),
+      "Net Pay": round2(l.netPayable),
       "OT Hours": l.otHours,
       "OT Amount": round2(l.otAmount),
-      Advance: round2(l.advance),
-      Canteen: round2(l.canteen),
-      "Net Payable": round2(l.netPayable),
+      "Bank Account": l.bankAccount || "",
     }));
+    downloadExcel(`Jhonstitch-Payroll-Summary-${periodId}`, [{ name: "Payroll Summary", rows }]);
+  }
 
-    downloadExcel(`Jhonstitch-Report-${periodId}`, [
-      { name: "Section Ledger", rows: sectionRows },
-      { name: "Employee Detail", rows: detailRows },
-    ]);
+  function exportBankExcel() {
+    const rows = filtered.map((l, i) => ({
+      Serial: i + 1,
+      "Employee Name": l.name,
+      "Bank Account Number": l.bankAccount || "",
+      Amount: round2(l.netPayable),
+    }));
+    rows.push({
+      Serial: "" as unknown as number,
+      "Employee Name": "TOTAL",
+      "Bank Account Number": "",
+      Amount: round2(totals.net),
+    });
+    downloadExcel(`Jhonstitch-Bank-Payroll-${periodId}`, [{ name: "Bank Payroll", rows }]);
+  }
+
+  function printReport() {
+    window.print();
   }
 
   return (
     <div>
-      <div className="page-head">
+      <div className="page-head no-print">
         <div>
-          <p>Analytics</p>
+          <p>Payroll reports</p>
           <h1>Reports</h1>
           <p>
-            Payroll, department cost, leave, and OT analytics from live Mongo data.
+            Tabular payroll summary and bank transfer list — filter, then export Excel or print PDF.
           </p>
         </div>
-        <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap", alignItems: "end" }}>
-          <div className="field">
-            <label htmlFor="period">Period</label>
-            <select
-              id="period"
-              className="select-input"
-              value={periodId}
-              onChange={(e) => setPeriodId(e.target.value)}
-            >
-              {periods.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <ExcelDownloadButton
-            onClick={exportExcel}
-            label="Download Excel"
-            disabled={!lines.length}
+        <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap" }}>
+          {tab === "payroll" ? (
+            <ExcelDownloadButton
+              onClick={exportPayrollExcel}
+              label="Excel"
+              disabled={!filtered.length}
+            />
+          ) : (
+            <ExcelDownloadButton
+              onClick={exportBankExcel}
+              label="Excel"
+              disabled={!filtered.length}
+            />
+          )}
+          <button type="button" className="btn btn-primary" onClick={printReport} disabled={!filtered.length}>
+            <Printer size={16} /> Print / PDF
+          </button>
+        </div>
+      </div>
+
+      <div className="report-tabs no-print">
+        <button
+          type="button"
+          className={`report-tab ${tab === "payroll" ? "active" : ""}`}
+          onClick={() => setTab("payroll")}
+        >
+          <FileSpreadsheet size={16} /> Payroll summary
+        </button>
+        <button
+          type="button"
+          className={`report-tab ${tab === "bank" ? "active" : ""}`}
+          onClick={() => setTab("bank")}
+        >
+          <Download size={16} /> Bank payroll
+        </button>
+      </div>
+
+      <div className="toolbar no-print" style={{ alignItems: "end" }}>
+        <div className="field">
+          <label htmlFor="period">Period</label>
+          <select
+            id="period"
+            className="select-input"
+            value={periodId}
+            onChange={(e) => setPeriodId(e.target.value)}
+          >
+            {periods.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="sectionFilter">
+            <Filter size={12} style={{ display: "inline", marginRight: 4 }} />
+            Department
+          </label>
+          <select
+            id="sectionFilter"
+            className="select-input"
+            value={section}
+            onChange={(e) => setSection(e.target.value)}
+          >
+            <option value="">All departments</option>
+            {sections.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="payTypeFilter">Pay type</label>
+          <select
+            id="payTypeFilter"
+            className="select-input"
+            value={payType}
+            onChange={(e) => setPayType(e.target.value)}
+          >
+            <option value="">All</option>
+            <option value="wages">Wages</option>
+            <option value="salary">Salary</option>
+          </select>
+        </div>
+        <div className="field" style={{ flex: 1, minWidth: 160 }}>
+          <label htmlFor="q">Search</label>
+          <input
+            id="q"
+            className="select-input"
+            placeholder="Name, card, bank…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
           />
         </div>
       </div>
 
-      <div className="stat-grid">
-        <div className="stat-card">
-          <p className="stat-label">Contract salary (12H)</p>
-          <p className="stat-value">{formatBDTCurrency(summary.grand.salary12)}</p>
-        </div>
-        <div className="stat-card">
-          <p className="stat-label">Earned + OT</p>
-          <p className="stat-value">
-            {formatBDTCurrency(summary.grand.totalSalary + summary.grand.otAmount)}
-          </p>
-        </div>
-        <div className="stat-card">
-          <p className="stat-label">Deductions</p>
-          <p className="stat-value">
-            {formatBDTCurrency(summary.grand.advance + summary.grand.canteen)}
-          </p>
-        </div>
-        <div className="stat-card">
-          <p className="stat-label">Net payout</p>
-          <p className="stat-value">{formatBDTCurrency(summary.grand.netPayable)}</p>
-        </div>
+      <div className="report-print-header print-only">
+        <h1>{company.name || "JHONSTITCH KNITTING & DYEING"}</h1>
+        <p>{company.address}</p>
+        <h2>{tab === "bank" ? "Bank Payroll" : "Payroll Summary Report"} — {periodLabel}</h2>
+        <p>
+          Prepared {new Date().toLocaleDateString("en-GB")} · Showing {filtered.length} of {lines.length}{" "}
+          employees
+        </p>
       </div>
 
-      {hrm && (
-        <div className="stat-grid" style={{ marginTop: "0.75rem" }}>
-          <div className="stat-card">
-            <p className="stat-label">Departments</p>
-            <p className="stat-value">{hrm.deptCount}</p>
+      {loading ? (
+        <div className="loading">Loading payroll report…</div>
+      ) : tab === "payroll" ? (
+        <section className="panel report-sheet">
+          <div className="panel-head no-print">
+            <h2>Payroll summary</h2>
+            <span className="badge badge-muted">{filtered.length} rows</span>
           </div>
-          <div className="stat-card">
-            <p className="stat-label">Leave pending</p>
-            <p className="stat-value">{hrm.leavePending}</p>
-          </div>
-          <div className="stat-card">
-            <p className="stat-label">Leave approved</p>
-            <p className="stat-value">{hrm.leaveApproved}</p>
-          </div>
-          <div className="stat-card">
-            <p className="stat-label">OT hours (month log)</p>
-            <p className="stat-value">{hrm.otHoursMonth}</p>
-          </div>
-          <div className="stat-card">
-            <p className="stat-label">Holidays (year)</p>
-            <p className="stat-value">{hrm.holidaysYear}</p>
-          </div>
-        </div>
-      )}
-
-      <div className="grid-2">
-        <section className="panel">
-          <div className="panel-head">
-            <h2>Cost mix by section</h2>
-          </div>
-          <div className="panel-body">
-            <div className="chart-box">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={pieData}
-                    dataKey="value"
-                    nameKey="name"
-                    innerRadius={55}
-                    outerRadius={100}
-                    paddingAngle={2}
-                  >
-                    {pieData.map((_, i) => (
-                      <Cell key={i} fill={COLORS[i % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(v) => formatBDTCurrency(Number(v || 0))} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-        </section>
-
-        <section className="panel">
-          <div className="panel-head">
-            <h2>OT vs earned salary</h2>
-          </div>
-          <div className="panel-body">
-            <div className="chart-box">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={summary.bySection.map((s) => ({
-                    name: s.section.slice(0, 10),
-                    earned: Math.round(s.totalSalary),
-                    ot: Math.round(s.otAmount),
-                  }))}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2eaec" />
-                  <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                  <YAxis tickFormatter={(v) => `${Math.round(v / 1000)}k`} tick={{ fontSize: 11 }} />
-                  <Tooltip formatter={(v) => formatBDTCurrency(Number(v || 0))} />
-                  <Bar dataKey="earned" stackId="a" fill="#007aff" />
-                  <Bar dataKey="ot" stackId="a" fill="#c41e5a" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-        </section>
-      </div>
-
-      <section className="panel" style={{ marginTop: "1rem" }}>
-        <div className="panel-head">
-          <h2>Section ledger</h2>
-        </div>
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Section</th>
-                <th className="num">Headcount</th>
-                <th className="num">Earned</th>
-                <th className="num">OT</th>
-                <th className="num">Advance</th>
-                <th className="num">Net</th>
-                <th className="num">Avg net</th>
-              </tr>
-            </thead>
-            <tbody>
-              {summary.bySection.map((s) => (
-                <tr key={s.section}>
-                  <td>
-                    <strong>{s.section}</strong>
-                  </td>
-                  <td className="num">{s.count}</td>
-                  <td className="num">{formatBDTCurrency(s.totalSalary)}</td>
-                  <td className="num">{formatBDTCurrency(s.otAmount)}</td>
-                  <td className="num">{formatBDTCurrency(s.advance)}</td>
-                  <td className="num">
-                    <strong>{formatBDTCurrency(s.netPayable)}</strong>
-                  </td>
-                  <td className="num">{formatBDTCurrency(s.netPayable / s.count)}</td>
+          <div className="table-wrap">
+            <table className="data-table report-table">
+              <thead>
+                <tr>
+                  <th>SL</th>
+                  <th>Employee Name</th>
+                  <th>Employee ID</th>
+                  <th>Department</th>
+                  <th>Pay Period</th>
+                  <th className="num">Gross Pay</th>
+                  <th className="num">Deductions</th>
+                  <th className="num">Net Pay</th>
+                  <th className="num">OT Hours</th>
                 </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td>
-                  <strong>Grand total</strong>
-                </td>
-                <td className="num">
-                  <strong>{summary.grand.count}</strong>
-                </td>
-                <td className="num">
-                  <strong>{formatBDTCurrency(summary.grand.totalSalary)}</strong>
-                </td>
-                <td className="num">
-                  <strong>{formatBDTCurrency(summary.grand.otAmount)}</strong>
-                </td>
-                <td className="num">
-                  <strong>{formatBDTCurrency(summary.grand.advance)}</strong>
-                </td>
-                <td className="num">
-                  <strong>{formatBDTCurrency(summary.grand.netPayable)}</strong>
-                </td>
-                <td className="num">
-                  <strong>
-                    {formatBDTCurrency(summary.grand.netPayable / summary.grand.count)}
-                  </strong>
-                </td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      </section>
+              </thead>
+              <tbody>
+                {filtered.map((l, i) => (
+                  <tr key={l.employeeId}>
+                    <td>{i + 1}</td>
+                    <td>
+                      <strong>{l.name}</strong>
+                    </td>
+                    <td>{l.cardNo}</td>
+                    <td>{l.section}</td>
+                    <td>{periodLabel}</td>
+                    <td className="num">{formatBDTCurrency(l.totalSalary + l.otAmount)}</td>
+                    <td className="num">{formatBDTCurrency(l.advance + l.canteen)}</td>
+                    <td className="num">
+                      <strong>{formatBDTCurrency(l.netPayable)}</strong>
+                    </td>
+                    <td className="num">{l.otHours}</td>
+                  </tr>
+                ))}
+                {!filtered.length && (
+                  <tr>
+                    <td colSpan={9}>
+                      <div className="empty-state">No rows match filters.</div>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+              {filtered.length > 0 && (
+                <tfoot>
+                  <tr>
+                    <td colSpan={5}>
+                      <strong>Total</strong>
+                    </td>
+                    <td className="num">
+                      <strong>{formatBDTCurrency(totals.gross)}</strong>
+                    </td>
+                    <td className="num">
+                      <strong>{formatBDTCurrency(totals.deductions)}</strong>
+                    </td>
+                    <td className="num">
+                      <strong>{formatBDTCurrency(totals.net)}</strong>
+                    </td>
+                    <td className="num">
+                      <strong>{totals.otHours}</strong>
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
+        </section>
+      ) : (
+        <section className="panel report-sheet">
+          <div className="panel-head no-print">
+            <h2>Bank payroll</h2>
+            <span className="badge badge-muted">
+              Serial · Name · Account · Amount · Excel &amp; PDF
+            </span>
+          </div>
+          <div className="table-wrap">
+            <table className="data-table report-table bank-table">
+              <thead>
+                <tr>
+                  <th>Serial</th>
+                  <th>Employee Name</th>
+                  <th>Bank Account Number</th>
+                  <th className="num">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((l, i) => (
+                  <tr key={l.employeeId}>
+                    <td>{i + 1}</td>
+                    <td>
+                      <strong>{l.name}</strong>
+                    </td>
+                    <td>{l.bankAccount || "—"}</td>
+                    <td className="num">
+                      <strong>{formatBDTCurrency(l.netPayable)}</strong>
+                    </td>
+                  </tr>
+                ))}
+                {!filtered.length && (
+                  <tr>
+                    <td colSpan={4}>
+                      <div className="empty-state">No rows match filters.</div>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+              {filtered.length > 0 && (
+                <tfoot>
+                  <tr>
+                    <td colSpan={3}>
+                      <strong>Total transfer</strong>
+                    </td>
+                    <td className="num">
+                      <strong>{formatBDTCurrency(totals.net)}</strong>
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
+        </section>
+      )}
     </div>
   );
 }
