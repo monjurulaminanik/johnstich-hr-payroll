@@ -103,6 +103,9 @@ export type ShiftDoc = Shift & { _id: string; updatedAt: string };
 export type RosterEntryDoc = RosterEntry & { _id: string; updatedAt: string };
 export type ShiftSwapDoc = ShiftSwap & { _id: string; updatedAt: string };
 export type AttendancePunchDoc = AttendancePunch & { _id: string; updatedAt: string };
+export type AttendanceImportDoc = import("./types").AttendanceImportBatch & {
+  _id: string;
+};
 export type OtPolicyDoc = OtPolicy & { _id: string; updatedAt: string };
 export type OtDailyLogDoc = OtDailyLog & { _id: string; updatedAt: string };
 export type PerformanceReviewDoc = PerformanceReview & { _id: string; updatedAt: string };
@@ -188,6 +191,7 @@ export async function collections() {
     roster: db.collection<RosterEntryDoc>("roster"),
     shiftSwaps: db.collection<ShiftSwapDoc>("shift_swaps"),
     punches: db.collection<AttendancePunchDoc>("attendance_punches"),
+    attendanceImports: db.collection<AttendanceImportDoc>("attendance_imports"),
     otPolicies: db.collection<OtPolicyDoc>("ot_policies"),
     otDaily: db.collection<OtDailyLogDoc>("ot_daily"),
     performance: db.collection<PerformanceReviewDoc>("performance_reviews"),
@@ -226,6 +230,8 @@ export async function ensureIndexes() {
     c.shiftSwaps.createIndex({ status: 1, date: 1 }),
     c.punches.createIndex({ employeeId: 1, date: 1 }, { unique: true }),
     c.punches.createIndex({ date: 1, status: 1 }),
+    c.punches.createIndex({ importId: 1 }),
+    c.attendanceImports.createIndex({ periodId: 1, createdAt: -1 }),
     c.otPolicies.createIndex({ active: 1 }),
     c.otDaily.createIndex({ employeeId: 1, date: 1 }, { unique: true }),
     c.otDaily.createIndex({ date: 1 }),

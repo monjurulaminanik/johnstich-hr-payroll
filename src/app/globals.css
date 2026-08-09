@@ -1818,3 +1818,121 @@ textarea {
   background: linear-gradient(135deg, #0f7a4a, #14965a);
   color: #fff;
 }
+
+/* —— Attendance Excel import —— */
+.att-import-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 1rem;
+}
+@media (max-width: 960px) {
+  .att-import-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.att-dropzone {
+  border: 1.5px dashed rgba(0, 150, 214, 0.45);
+  border-radius: 16px;
+  padding: 1.75rem 1.25rem;
+  text-align: center;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 0%, rgba(0, 150, 214, 0.1), transparent 70%),
+    #f7fbfc;
+  transition: border-color 0.2s, background 0.2s, transform 0.2s;
+}
+.att-dropzone.dragging,
+.att-dropzone.has-file {
+  border-color: var(--cyan-brand);
+  background: rgba(0, 150, 214, 0.08);
+}
+.att-drop-icon {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 0.75rem;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  color: var(--cyan-deep);
+  background: rgba(0, 150, 214, 0.14);
+}
+.att-dropzone p {
+  margin: 0.35rem 0 0;
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+}
+.att-file-name {
+  margin-top: 0.75rem !important;
+  font-weight: 600;
+  color: var(--cyan-deep) !important;
+}
+.att-preview-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.55rem;
+  margin-top: 1rem;
+}
+.att-preview-stats > div {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.65rem 0.75rem;
+}
+.att-preview-stats span {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.att-preview-stats strong {
+  font-size: 1.15rem;
+  font-family: var(--font-display);
+}
+.att-month-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 12px;
+  padding: 0.55rem 0.85rem;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.88rem;
+}
+.att-month-chip span {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+.att-month-chip.active {
+  border-color: var(--cyan-brand);
+  background: rgba(0, 150, 214, 0.1);
+  color: var(--cyan-deep);
+}
+.att-unmatched {
+  display: flex;
+  gap: 0.65rem;
+  margin-top: 0.9rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 12px;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  color: #92400e;
+  font-size: 0.88rem;
+}
+.att-unmatched p {
+  margin: 0.2rem 0;
+}
+.att-unmatched small {
+  opacity: 0.85;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.spin {
+  animation: spin 0.9s linear infinite;
+}

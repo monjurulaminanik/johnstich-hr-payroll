@@ -217,9 +217,26 @@ export interface AttendancePunch {
   workMinutes: number;
   source: "manual" | "zkteco" | "import";
   notes?: string;
+  /** Batch id when source is import (Excel/CSV) */
+  importId?: string;
 }
 
-/** Overtime policy */
+/** History of Excel/CSV attendance uploads */
+export interface AttendanceImportBatch {
+  id: string;
+  filename: string;
+  periodId: string;
+  year: number;
+  month: number;
+  rowCount: number;
+  matchedEmployees: number;
+  unmatchedRows: number;
+  punchesCreated: number;
+  monthlySynced: boolean;
+  createdAt: string;
+  createdBy: string;
+  unmatchedSamples: string[];
+}
 export interface OtPolicy {
   id: string;
   name: string;

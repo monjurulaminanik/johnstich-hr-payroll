@@ -24,6 +24,7 @@ import {
   UserCircle,
   Bell,
   Fingerprint,
+  Upload,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -42,6 +43,7 @@ const NAV_GROUPS = [
       { href: "/masters", label: "Org masters", icon: Building2 },
       { href: "/id-cards", label: "ID cards", icon: IdCard },
       { href: "/attendance", label: "Attendance", icon: FileSpreadsheet },
+      { href: "/attendance/import", label: "Import attendance", icon: Upload },
       { href: "/attendance/daily", label: "Daily punches", icon: Fingerprint },
       { href: "/roster", label: "Shift & roster", icon: Clock3 },
       { href: "/leave", label: "Leave", icon: Palmtree },

@@ -600,6 +600,7 @@ export async function upsertPunch(input: Partial<AttendancePunch> & {
     workMinutes: input.workMinutes ?? detected.workMinutes,
     source: input.source || "manual",
     notes: input.notes || "",
+    importId: input.importId,
   };
   const doc: AttendancePunchDoc = {
     ...punch,

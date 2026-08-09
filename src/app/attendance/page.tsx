@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Save } from "lucide-react";
+import Link from "next/link";
+import { Save, Upload } from "lucide-react";
 import type { AttendanceEntry, Employee, PayrollPeriod } from "@/lib/types";
 import { downloadExcel } from "@/lib/excel";
 import { ExcelDownloadButton } from "@/components/ExcelDownloadButton";
@@ -155,6 +156,9 @@ export default function AttendancePage() {
           </p>
         </div>
         <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap" }}>
+          <Link href="/attendance/import" className="btn btn-secondary">
+            <Upload size={16} /> Import Excel / CSV
+          </Link>
           <ExcelDownloadButton
             onClick={exportExcel}
             label="Download Excel"

@@ -166,6 +166,10 @@ export default function DailyAttendancePage() {
             <Link href="/attendance" style={{ color: "var(--cyan, #0096d6)" }}>
               open monthly sheet
             </Link>
+            {" · "}
+            <Link href="/attendance/import" style={{ color: "var(--cyan, #0096d6)" }}>
+              import device Excel
+            </Link>
             .
           </p>
         </div>
