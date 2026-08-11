@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { resolveSession } from "@/lib/session";
 
-const PUBLIC = ["/login", "/api/auth"];
+const PUBLIC = ["/login", "/api/auth", "/iclock"];
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;

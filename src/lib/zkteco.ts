@@ -206,7 +206,7 @@ export async function testZktecoConnection(
   if (cfg.connectionMode === "adms") {
     return {
       status: "connected",
-      message: `ADMS ready for ${cfg.deviceModel || "device"} (SN ${cfg.deviceSerial}). Waiting for device push punches.`,
+      message: `ADMS endpoint live. Set device Cloud Server to your domain (e.g. https://johnstich.dawatit.online) — firmware posts to /iclock/cdata. SN must be the real device serial (not email). PIN on device must match employee Card No.`,
     };
   }
 

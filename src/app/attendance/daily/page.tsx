@@ -240,6 +240,49 @@ export default function DailyAttendancePage() {
               save, then test connection — status colour updates live.
             </p>
 
+            {zkForm.connectionMode === "adms" && (
+              <div
+                className="alert"
+                style={{
+                  background: "rgba(34,197,94,0.08)",
+                  borderColor: "rgba(34,197,94,0.28)",
+                }}
+              >
+                <strong>ADMS device setup (VPS)</strong>
+                <ol style={{ margin: "0.45rem 0 0", paddingLeft: "1.2rem", lineHeight: 1.5 }}>
+                  <li>
+                    Device menu → Cloud / ADMS → Server URL ={" "}
+                    <code style={{ fontWeight: 700 }}>
+                      {typeof window !== "undefined" ? window.location.origin : "https://YOUR-DOMAIN"}
+                    </code>{" "}
+                    (no path — device adds <code>/iclock/cdata</code>)
+                  </li>
+                  <li>
+                    Serial Number = physical device SN on the back label —{" "}
+                    <em>not</em> an email
+                  </li>
+                  <li>Each user PIN on device = employee Card No in HR</li>
+                  <li>Open port 80/443 on VPS firewall; device must reach the internet/VPS</li>
+                  <li>
+                    After punch, refresh Daily attendance — Source should show{" "}
+                    <strong>zkteco</strong>
+                  </li>
+                </ol>
+                <p style={{ margin: "0.5rem 0 0", fontSize: "0.85rem" }}>
+                  Test endpoint:{" "}
+                  <a
+                    href="/iclock/test"
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ fontWeight: 700 }}
+                  >
+                    /iclock/test
+                  </a>{" "}
+                  → should say OK
+                </p>
+              </div>
+            )}
+
             <label className="zk-toggle">
               <input
                 type="checkbox"
@@ -311,7 +354,7 @@ export default function DailyAttendancePage() {
                   <div className="field">
                     <label>Device serial (SN)</label>
                     <input
-                      placeholder="Device serial number"
+                      placeholder="Real SN from device sticker (not email)"
                       value={zkForm.deviceSerial}
                       onChange={(e) => setZkForm({ ...zkForm, deviceSerial: e.target.value })}
                     />
