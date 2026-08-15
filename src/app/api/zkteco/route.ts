@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import { getAppMeta, updateMeta } from "@/lib/store";
 import { jsonError } from "@/lib/api-error";
 import {
+  ingestAdmsAttLog,
+  listUnmatchedPunches,
+  mapDevicePinToEmployee,
+} from "@/lib/zkteco-adms";
+import {
   DEFAULT_ZKTECO_CONFIG,
   mergeZktecoConfig,
   publicZktecoView,
@@ -32,9 +37,11 @@ async function writeConfig(cfg: ZktecoConfig) {
 export async function GET() {
   try {
     const cfg = await readConfig();
+    const unmatched = await listUnmatchedPunches(80);
     return NextResponse.json({
       config: cfg,
       view: publicZktecoView(cfg),
+      unmatched,
       options: {
         deviceModels: ZKTECO_DEVICE_MODELS,
         connectionModes: ZKTECO_CONNECTION_MODES,
@@ -76,6 +83,7 @@ export async function POST(req: Request) {
       ok: true,
       config: next,
       view: publicZktecoView(next),
+      unmatched: await listUnmatchedPunches(80),
     });
   }
 
@@ -98,6 +106,39 @@ export async function POST(req: Request) {
       ok: result.status === "connected" || result.status === "configured",
       config: next,
       view: publicZktecoView(next),
+      unmatched: await listUnmatchedPunches(80),
+    });
+  }
+
+  if (action === "map-pin") {
+    const pin = String(body.pin || "").trim();
+    const employeeId = String(body.employeeId || "").trim();
+    if (!pin || !employeeId) {
+      return NextResponse.json({ error: "pin and employeeId required" }, { status: 400 });
+    }
+    const result = await mapDevicePinToEmployee(pin, employeeId);
+    const cfg = await readConfig();
+    return NextResponse.json({
+      ok: true,
+      ...result,
+      unmatched: await listUnmatchedPunches(80),
+      view: publicZktecoView(cfg),
+    });
+  }
+
+  if (action === "reprocess-unmatched") {
+    const pending = await listUnmatchedPunches(500);
+    const bodyText = pending.map((p) => `${p.pin}\t${p.dateTime}\t0\t1`).join("\n");
+    const sn = pending[0]?.sn || "";
+    const result = bodyText
+      ? await ingestAdmsAttLog(sn, bodyText)
+      : { accepted: 0, unmatched: 0 };
+    const cfg = await readConfig();
+    return NextResponse.json({
+      ok: true,
+      ...result,
+      unmatched: await listUnmatchedPunches(80),
+      view: publicZktecoView(cfg),
     });
   }
 

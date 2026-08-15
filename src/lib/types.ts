@@ -53,6 +53,8 @@ export interface Employee {
   phone?: string;
   notes?: string;
   photoUrl?: string;
+  /** ZKTeco device user PIN when it differs from cardNo */
+  biometricPin?: string;
 }
 
 export interface AttendanceEntry {

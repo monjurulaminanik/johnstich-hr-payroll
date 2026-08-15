@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { admsOk, ingestAdmsAttLog } from "@/lib/zkteco-adms";
+import { admsOk, ingestAdmsAttLog, parseAttLogBody } from "@/lib/zkteco-adms";
 import { getAppMeta, updateMeta } from "@/lib/store";
 import { mergeZktecoConfig } from "@/lib/zkteco";
 
@@ -29,7 +29,10 @@ export async function GET(req: NextRequest) {
             deviceSerial: cfg.deviceSerial || sn,
             lastStatus: "connected",
             lastCheckedAt: new Date().toISOString(),
-            lastMessage: `Device heartbeat SN=${sn || "?"} — waiting for ATTLOG punches.`,
+            lastMessage:
+              cfg.lastMessage && /push|unmatched|accepted/i.test(cfg.lastMessage)
+                ? cfg.lastMessage
+                : `Device heartbeat SN=${sn || "?"} — waiting for ATTLOG punches.`,
           },
         },
       });
@@ -64,7 +67,10 @@ export async function POST(req: NextRequest) {
   const table = (req.nextUrl.searchParams.get("table") || "").toUpperCase();
   const body = await req.text();
 
-  if (table === "ATTLOG" || body.includes("\t") || /\d{4}-\d{2}-\d{2}/.test(body)) {
+  const parsed = parseAttLogBody(body);
+  const looksLikeAtt = table === "ATTLOG" || (!table && parsed.length > 0);
+
+  if (looksLikeAtt && parsed.length > 0) {
     try {
       const result = await ingestAdmsAttLog(sn, body);
       // Firmware expects OK even if some PINs unmatched

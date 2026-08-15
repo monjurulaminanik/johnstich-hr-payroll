@@ -133,6 +133,14 @@ export type AttendancePunchDoc = AttendancePunch & { _id: string; updatedAt: str
 export type AttendanceImportDoc = import("./types").AttendanceImportBatch & {
   _id: string;
 };
+export type ZktecoUnmatchedDoc = {
+  _id: string;
+  pin: string;
+  dateTime: string;
+  sn: string;
+  createdAt: string;
+  resolved?: boolean;
+};
 export type OtPolicyDoc = OtPolicy & { _id: string; updatedAt: string };
 export type OtDailyLogDoc = OtDailyLog & { _id: string; updatedAt: string };
 export type PerformanceReviewDoc = PerformanceReview & { _id: string; updatedAt: string };
@@ -224,6 +232,7 @@ export async function collections() {
     shiftSwaps: db.collection<ShiftSwapDoc>("shift_swaps"),
     punches: db.collection<AttendancePunchDoc>("attendance_punches"),
     attendanceImports: db.collection<AttendanceImportDoc>("attendance_imports"),
+    zktecoUnmatched: db.collection<ZktecoUnmatchedDoc>("zkteco_unmatched"),
     otPolicies: db.collection<OtPolicyDoc>("ot_policies"),
     otDaily: db.collection<OtDailyLogDoc>("ot_daily"),
     performance: db.collection<PerformanceReviewDoc>("performance_reviews"),
@@ -240,6 +249,7 @@ export async function ensureIndexes() {
   await Promise.all([
     c.employees.createIndex({ status: 1, section: 1, name: 1 }),
     c.employees.createIndex({ cardNo: 1 }),
+    c.employees.createIndex({ biometricPin: 1 }),
     c.employees.createIndex({ payType: 1 }),
     c.employees.createIndex({ category: 1 }),
     c.employees.createIndex({ departmentId: 1 }),
@@ -263,6 +273,8 @@ export async function ensureIndexes() {
     c.punches.createIndex({ employeeId: 1, date: 1 }, { unique: true }),
     c.punches.createIndex({ date: 1, status: 1 }),
     c.punches.createIndex({ importId: 1 }),
+    c.zktecoUnmatched.createIndex({ pin: 1, resolved: 1 }),
+    c.zktecoUnmatched.createIndex({ createdAt: -1 }),
     c.attendanceImports.createIndex({ periodId: 1, createdAt: -1 }),
     c.otPolicies.createIndex({ active: 1 }),
     c.otDaily.createIndex({ employeeId: 1, date: 1 }, { unique: true }),

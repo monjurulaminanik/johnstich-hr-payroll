@@ -91,6 +91,7 @@ export async function POST(req: NextRequest) {
     phone: body.phone || "",
     notes: body.notes || "",
     photoUrl: body.photoUrl || "",
+    biometricPin: String(body.biometricPin || "").trim() || undefined,
   };
 
   if (!employee.name || !employee.section) {
@@ -138,6 +139,10 @@ export async function PATCH(req: NextRequest) {
     food: body.food !== undefined ? Number(body.food) : existing.food,
     photoUrl:
       body.photoUrl !== undefined ? String(body.photoUrl || "") : existing.photoUrl || "",
+    biometricPin:
+      body.biometricPin !== undefined
+        ? String(body.biometricPin || "").trim()
+        : existing.biometricPin || "",
   };
   await upsertEmployee(employee);
   return NextResponse.json({ employee });
