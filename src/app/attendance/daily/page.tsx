@@ -6,6 +6,7 @@ import { Plus, X, Wifi, WifiOff, Save, RefreshCw } from "lucide-react";
 import type { AttendancePunch, Employee } from "@/lib/types";
 import { formatDate } from "@/lib/format";
 import type { ZktecoConfig, ZktecoConnStatus } from "@/lib/zkteco";
+import { readResponseJson } from "@/lib/read-json";
 
 type ZktecoView = {
   status: ZktecoConnStatus;
@@ -50,6 +51,7 @@ export default function DailyAttendancePage() {
   });
   const [zkBusy, setZkBusy] = useState(false);
   const [zkMsg, setZkMsg] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [configOpen, setConfigOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState({
@@ -60,23 +62,48 @@ export default function DailyAttendancePage() {
   });
 
   const load = useCallback(async () => {
-    const [pRes, eRes, zRes] = await Promise.all([
-      fetch(`/api/attendance/daily?from=${from}&to=${to}`),
-      fetch("/api/employees"),
-      fetch("/api/zkteco"),
-    ]);
-    const pData = await pRes.json();
-    const eData = await eRes.json();
-    const zData = await zRes.json();
-    setPunches(pData.punches || []);
-    setZkView(pData.zkteco || zData.view || null);
-    setEmployees((eData.employees || []).filter((e: Employee) => e.status === "active"));
-    if (zData.config) setZkForm(zData.config);
-    if (zData.options) {
-      setZkOptions({
-        deviceModels: zData.options.deviceModels || [],
-        connectionModes: zData.options.connectionModes || [],
-      });
+    try {
+      setLoadError("");
+      const [pRes, eRes, zRes] = await Promise.all([
+        fetch(`/api/attendance/daily?from=${from}&to=${to}`),
+        fetch("/api/employees"),
+        fetch("/api/zkteco"),
+      ]);
+      const pData = await readResponseJson<{
+        punches?: AttendancePunch[];
+        zkteco?: ZktecoView;
+        error?: string;
+      }>(pRes);
+      const eData = await readResponseJson<{
+        employees?: Employee[];
+        error?: string;
+      }>(eRes);
+      const zData = await readResponseJson<{
+        config?: ZktecoConfig;
+        view?: ZktecoView;
+        options?: ZktecoOptions;
+        error?: string;
+      }>(zRes);
+      if (!pRes.ok || !eRes.ok || !zRes.ok) {
+        setLoadError(
+          pData.error || eData.error || zData.error || "Failed to load attendance"
+        );
+      }
+      setPunches(pData.punches || []);
+      setZkView(pData.zkteco || zData.view || null);
+      setEmployees(
+        (eData.employees || []).filter((e: Employee) => e.status === "active")
+      );
+      if (zData.config) setZkForm(zData.config);
+      if (zData.options) {
+        setZkOptions({
+          deviceModels: zData.options.deviceModels || [],
+          connectionModes: zData.options.connectionModes || [],
+        });
+      }
+    } catch (err) {
+      setPunches([]);
+      setLoadError(err instanceof Error ? err.message : "Failed to load attendance");
     }
   }, [from, to]);
 
@@ -104,14 +131,20 @@ export default function DailyAttendancePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "save", config: zkForm }),
       });
-      const data = await res.json();
+      const data = await readResponseJson<{
+        error?: string;
+        config?: ZktecoConfig;
+        view?: ZktecoView;
+      }>(res);
       if (!res.ok) {
         setZkMsg(data.error || "Save failed");
         return;
       }
-      setZkForm(data.config);
-      setZkView(data.view);
+      if (data.config) setZkForm(data.config);
+      if (data.view) setZkView(data.view);
       setZkMsg("ZKTeco settings saved.");
+    } catch (err) {
+      setZkMsg(err instanceof Error ? err.message : "Save failed");
     } finally {
       setZkBusy(false);
     }
@@ -138,10 +171,15 @@ export default function DailyAttendancePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "test", config: zkForm }),
       });
-      const data = await res.json();
+      const data = await readResponseJson<{
+        config?: ZktecoConfig;
+        view?: ZktecoView;
+      }>(res);
       if (data.config) setZkForm(data.config);
       if (data.view) setZkView(data.view);
       setZkMsg(data.view?.message || data.config?.lastMessage || "");
+    } catch (err) {
+      setZkMsg(err instanceof Error ? err.message : "Test failed");
     } finally {
       setZkBusy(false);
     }
@@ -189,6 +227,12 @@ export default function DailyAttendancePage() {
           <Plus size={16} /> Record punch
         </button>
       </div>
+
+      {loadError && (
+        <p className="error" role="alert" style={{ marginBottom: 16 }}>
+          {loadError}
+        </p>
+      )}
 
       {zkView && (
         <div className={`zk-status-bar zk-tone-${zkView.statusTone}`}>

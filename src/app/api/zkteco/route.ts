@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAppMeta, updateMeta } from "@/lib/store";
+import { jsonError } from "@/lib/api-error";
 import {
   DEFAULT_ZKTECO_CONFIG,
   mergeZktecoConfig,
@@ -29,21 +30,26 @@ async function writeConfig(cfg: ZktecoConfig) {
 }
 
 export async function GET() {
-  const cfg = await readConfig();
-  return NextResponse.json({
-    config: cfg,
-    view: publicZktecoView(cfg),
-    options: {
-      deviceModels: ZKTECO_DEVICE_MODELS,
-      connectionModes: ZKTECO_CONNECTION_MODES,
-      defaults: DEFAULT_ZKTECO_CONFIG,
-    },
-  });
+  try {
+    const cfg = await readConfig();
+    return NextResponse.json({
+      config: cfg,
+      view: publicZktecoView(cfg),
+      options: {
+        deviceModels: ZKTECO_DEVICE_MODELS,
+        connectionModes: ZKTECO_CONNECTION_MODES,
+        defaults: DEFAULT_ZKTECO_CONFIG,
+      },
+    });
+  } catch (err) {
+    return jsonError(err);
+  }
 }
 
 export async function POST(req: Request) {
-  const body = await req.json();
-  const action = body.action || "save";
+  try {
+    const body = await req.json();
+    const action = body.action || "save";
 
   if (action === "save") {
     const current = await readConfig();
@@ -96,4 +102,7 @@ export async function POST(req: Request) {
   }
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });
+  } catch (err) {
+    return jsonError(err);
+  }
 }

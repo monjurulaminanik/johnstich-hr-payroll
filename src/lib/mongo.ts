@@ -34,10 +34,37 @@ try {
   /* ignore */
 }
 
-const RAW_URI = process.env.MONGODB_URI;
+const DEFAULT_DB = "johnstich_hr";
+
+/** Fix `...mongodb.net/appName=X` (missing `?`) and default the HR database name. */
+export function normalizeMongoUri(raw: string): string {
+  let uri = raw.trim();
+  uri = uri.replace(
+    /^(mongodb(?:\+srv)?:\/\/[^/?]+)\/appName=([^/?#]+)$/i,
+    `$1/${DEFAULT_DB}?appName=$2`
+  );
+  uri = uri.replace(
+    /^(mongodb(?:\+srv)?:\/\/[^/?]+)\?(.*)$/i,
+    `$1/${DEFAULT_DB}?$2`
+  );
+  if (/^(mongodb(?:\+srv)?:\/\/[^/?]+)\/?$/i.test(uri)) {
+    uri = uri.replace(/\/?$/, `/${DEFAULT_DB}`);
+  }
+  return uri;
+}
+
+const RAW_URI = process.env.MONGODB_URI
+  ? normalizeMongoUri(process.env.MONGODB_URI)
+  : undefined;
 
 if (!RAW_URI && process.env.NODE_ENV !== "production") {
   console.warn("[mongo] MONGODB_URI is not set — add it to .env.local");
+}
+
+function databaseNameFromUri(uri: string): string {
+  const match = uri.match(/^mongodb(?:\+srv)?:\/\/[^/]+\/([^/?]+)/i);
+  const name = match?.[1] ? decodeURIComponent(match[1]) : "";
+  return name && name !== "test" ? name : DEFAULT_DB;
 }
 
 /** Convert mongodb+srv:// to mongodb:// using Google DNS (avoids ECONNREFUSED on SRV). */
@@ -75,7 +102,7 @@ async function resolveConnectionUri(uri: string): Promise<string> {
   const hosts = records
     .map((r) => `${r.name.replace(/\.$/, "")}:${r.port || 27017}`)
     .join(",");
-  const database = dbName || "johnstich_hr";
+  const database = dbName && dbName !== "test" ? dbName : DEFAULT_DB;
   return `mongodb://${auth}@${hosts}/${database}?${params.toString()}`;
 }
 
@@ -159,16 +186,21 @@ export async function getDb(): Promise<Db> {
       client: undefined as unknown as MongoClient,
       db: undefined as unknown as Db,
       promise: (async () => {
-        const uri = await resolveConnectionUri(RAW_URI);
-        const client = new MongoClient(uri, {
-          maxPoolSize: 10,
-          serverSelectionTimeoutMS: 20000,
-        });
-        await client.connect();
-        const db = client.db();
-        global.__johnstichMongo!.client = client;
-        global.__johnstichMongo!.db = db;
-        return db;
+        try {
+          const uri = await resolveConnectionUri(RAW_URI);
+          const client = new MongoClient(uri, {
+            maxPoolSize: 10,
+            serverSelectionTimeoutMS: 20000,
+          });
+          await client.connect();
+          const db = client.db(databaseNameFromUri(uri));
+          global.__johnstichMongo!.client = client;
+          global.__johnstichMongo!.db = db;
+          return db;
+        } catch (err) {
+          global.__johnstichMongo = undefined;
+          throw err;
+        }
       })(),
     };
   }

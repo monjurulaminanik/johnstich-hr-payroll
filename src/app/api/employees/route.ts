@@ -10,11 +10,13 @@ import type { Employee, EmployeeCategory } from "@/lib/types";
 import { slugId } from "@/lib/format";
 import { DEFAULT_ALLOWANCES } from "@/lib/payroll";
 import { inferCategory } from "@/lib/mongo";
+import { jsonError } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
+  try {
+    const { searchParams } = new URL(req.url);
   const section = searchParams.get("section");
   const departmentId = searchParams.get("departmentId");
   const payType = searchParams.get("payType");
@@ -47,6 +49,9 @@ export async function GET(req: NextRequest) {
 
   const departments = await listDepartments(true);
   return NextResponse.json({ employees, departments, storage: "mongodb" });
+  } catch (err) {
+    return jsonError(err);
+  }
 }
 
 export async function POST(req: NextRequest) {
