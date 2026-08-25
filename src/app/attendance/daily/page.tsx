@@ -413,17 +413,14 @@ export default function DailyAttendancePage() {
                 <ol style={{ margin: "0.45rem 0 0", paddingLeft: "1.2rem", lineHeight: 1.5 }}>
                   <li>
                     Device menu → Cloud / ADMS → Server URL ={" "}
-                    <code style={{ fontWeight: 700 }}>
-                      {typeof window !== "undefined"
-                        ? window.location.origin
-                        : "https://johnstich.dawatit.online"}
-                    </code>{" "}
-                    only (no path — device adds <code>/iclock/cdata</code>)
+                    <code style={{ fontWeight: 700 }}>http://johnstich.dawatit.online</code>{" "}
+                    (HTTP, no <code>https</code>, no path — device adds{" "}
+                    <code>/iclock/cdata</code>). F18 usually cannot follow HTTPS 301.
                   </li>
                   <li>
-                    <strong>Do not use a GitHub URL.</strong> github.com cannot receive
-                    fingerprint punches. Use the live site{" "}
-                    <code>https://johnstich.dawatit.online</code>
+                    VPS nginx must <strong>not</strong> redirect <code>/iclock</code> to
+                    HTTPS. See <code>deploy/nginx-iclock.conf</code>. GitHub URLs never
+                    receive punches.
                   </li>
                   <li>
                     Serial Number = physical device SN on the back label —{" "}
