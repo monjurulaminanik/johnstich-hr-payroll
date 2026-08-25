@@ -34,10 +34,37 @@ try {
   /* ignore */
 }
 
-const RAW_URI = process.env.MONGODB_URI;
+const DEFAULT_DB = "johnstich_hr";
+
+/** Fix `...mongodb.net/appName=X` (missing `?`) and default the HR database name. */
+export function normalizeMongoUri(raw: string): string {
+  let uri = raw.trim();
+  uri = uri.replace(
+    /^(mongodb(?:\+srv)?:\/\/[^/?]+)\/appName=([^/?#]+)$/i,
+    `$1/${DEFAULT_DB}?appName=$2`
+  );
+  uri = uri.replace(
+    /^(mongodb(?:\+srv)?:\/\/[^/?]+)\?(.*)$/i,
+    `$1/${DEFAULT_DB}?$2`
+  );
+  if (/^(mongodb(?:\+srv)?:\/\/[^/?]+)\/?$/i.test(uri)) {
+    uri = uri.replace(/\/?$/, `/${DEFAULT_DB}`);
+  }
+  return uri;
+}
+
+const RAW_URI = process.env.MONGODB_URI
+  ? normalizeMongoUri(process.env.MONGODB_URI)
+  : undefined;
 
 if (!RAW_URI && process.env.NODE_ENV !== "production") {
   console.warn("[mongo] MONGODB_URI is not set — add it to .env.local");
+}
+
+function databaseNameFromUri(uri: string): string {
+  const match = uri.match(/^mongodb(?:\+srv)?:\/\/[^/]+\/([^/?]+)/i);
+  const name = match?.[1] ? decodeURIComponent(match[1]) : "";
+  return name && name !== "test" ? name : DEFAULT_DB;
 }
 
 /** Convert mongodb+srv:// to mongodb:// using Google DNS (avoids ECONNREFUSED on SRV). */
@@ -75,7 +102,7 @@ async function resolveConnectionUri(uri: string): Promise<string> {
   const hosts = records
     .map((r) => `${r.name.replace(/\.$/, "")}:${r.port || 27017}`)
     .join(",");
-  const database = dbName || "johnstich_hr";
+  const database = dbName && dbName !== "test" ? dbName : DEFAULT_DB;
   return `mongodb://${auth}@${hosts}/${database}?${params.toString()}`;
 }
 
@@ -105,6 +132,14 @@ export type ShiftSwapDoc = ShiftSwap & { _id: string; updatedAt: string };
 export type AttendancePunchDoc = AttendancePunch & { _id: string; updatedAt: string };
 export type AttendanceImportDoc = import("./types").AttendanceImportBatch & {
   _id: string;
+};
+export type ZktecoUnmatchedDoc = {
+  _id: string;
+  pin: string;
+  dateTime: string;
+  sn: string;
+  createdAt: string;
+  resolved?: boolean;
 };
 export type OtPolicyDoc = OtPolicy & { _id: string; updatedAt: string };
 export type OtDailyLogDoc = OtDailyLog & { _id: string; updatedAt: string };
@@ -159,16 +194,21 @@ export async function getDb(): Promise<Db> {
       client: undefined as unknown as MongoClient,
       db: undefined as unknown as Db,
       promise: (async () => {
-        const uri = await resolveConnectionUri(RAW_URI);
-        const client = new MongoClient(uri, {
-          maxPoolSize: 10,
-          serverSelectionTimeoutMS: 20000,
-        });
-        await client.connect();
-        const db = client.db();
-        global.__johnstichMongo!.client = client;
-        global.__johnstichMongo!.db = db;
-        return db;
+        try {
+          const uri = await resolveConnectionUri(RAW_URI);
+          const client = new MongoClient(uri, {
+            maxPoolSize: 10,
+            serverSelectionTimeoutMS: 20000,
+          });
+          await client.connect();
+          const db = client.db(databaseNameFromUri(uri));
+          global.__johnstichMongo!.client = client;
+          global.__johnstichMongo!.db = db;
+          return db;
+        } catch (err) {
+          global.__johnstichMongo = undefined;
+          throw err;
+        }
       })(),
     };
   }
@@ -192,6 +232,7 @@ export async function collections() {
     shiftSwaps: db.collection<ShiftSwapDoc>("shift_swaps"),
     punches: db.collection<AttendancePunchDoc>("attendance_punches"),
     attendanceImports: db.collection<AttendanceImportDoc>("attendance_imports"),
+    zktecoUnmatched: db.collection<ZktecoUnmatchedDoc>("zkteco_unmatched"),
     otPolicies: db.collection<OtPolicyDoc>("ot_policies"),
     otDaily: db.collection<OtDailyLogDoc>("ot_daily"),
     performance: db.collection<PerformanceReviewDoc>("performance_reviews"),
@@ -208,6 +249,7 @@ export async function ensureIndexes() {
   await Promise.all([
     c.employees.createIndex({ status: 1, section: 1, name: 1 }),
     c.employees.createIndex({ cardNo: 1 }),
+    c.employees.createIndex({ biometricPin: 1 }),
     c.employees.createIndex({ payType: 1 }),
     c.employees.createIndex({ category: 1 }),
     c.employees.createIndex({ departmentId: 1 }),
@@ -231,6 +273,8 @@ export async function ensureIndexes() {
     c.punches.createIndex({ employeeId: 1, date: 1 }, { unique: true }),
     c.punches.createIndex({ date: 1, status: 1 }),
     c.punches.createIndex({ importId: 1 }),
+    c.zktecoUnmatched.createIndex({ pin: 1, resolved: 1 }),
+    c.zktecoUnmatched.createIndex({ createdAt: -1 }),
     c.attendanceImports.createIndex({ periodId: 1, createdAt: -1 }),
     c.otPolicies.createIndex({ active: 1 }),
     c.otDaily.createIndex({ employeeId: 1, date: 1 }, { unique: true }),

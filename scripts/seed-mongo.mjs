@@ -12,7 +12,27 @@ dns.setServers(["8.8.8.8", "1.1.1.1", "8.8.4.4"]);
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, "..");
-const URI = process.env.MONGODB_URI;
+const DEFAULT_DB = "johnstich_hr";
+
+function normalizeMongoUri(raw) {
+  let uri = String(raw || "").trim();
+  uri = uri.replace(
+    /^(mongodb(?:\+srv)?:\/\/[^/?]+)\/appName=([^/?#]+)$/i,
+    `$1/${DEFAULT_DB}?appName=$2`
+  );
+  uri = uri.replace(
+    /^(mongodb(?:\+srv)?:\/\/[^/?]+)\?(.*)$/i,
+    `$1/${DEFAULT_DB}?$2`
+  );
+  if (/^(mongodb(?:\+srv)?:\/\/[^/?]+)\/?$/i.test(uri)) {
+    uri = uri.replace(/\/?$/, `/${DEFAULT_DB}`);
+  }
+  return uri;
+}
+
+const URI = process.env.MONGODB_URI
+  ? normalizeMongoUri(process.env.MONGODB_URI)
+  : "";
 if (!URI) {
   console.error("MONGODB_URI missing");
   process.exit(1);
@@ -238,7 +258,7 @@ console.log("Seeding Excel rows:", {
 
 const client = new MongoClient(URI, { serverSelectionTimeoutMS: 30000 });
 await client.connect();
-const db = client.db();
+const db = client.db(DEFAULT_DB);
 console.log("Connected to", db.databaseName);
 
 await Promise.all([

@@ -32,6 +32,7 @@ const EMPTY: Partial<Employee> = {
   food: 1250,
   status: "active",
   photoUrl: "",
+  biometricPin: "",
 };
 
 /** Compress photo to JPEG data URL for Mongo + ID card sync */
@@ -464,6 +465,15 @@ export default function EmployeesPage() {
                       required
                       value={form.cardNo || ""}
                       onChange={(e) => setForm({ ...form, cardNo: e.target.value })}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="biometricPin">Device PIN (ZKTeco)</label>
+                    <input
+                      id="biometricPin"
+                      value={form.biometricPin || ""}
+                      onChange={(e) => setForm({ ...form, biometricPin: e.target.value })}
+                      placeholder="If different from card no"
                     />
                   </div>
                   <div className="field" style={{ gridColumn: "1 / -1" }}>

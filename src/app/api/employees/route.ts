@@ -10,11 +10,13 @@ import type { Employee, EmployeeCategory } from "@/lib/types";
 import { slugId } from "@/lib/format";
 import { DEFAULT_ALLOWANCES } from "@/lib/payroll";
 import { inferCategory } from "@/lib/mongo";
+import { jsonError } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
+  try {
+    const { searchParams } = new URL(req.url);
   const section = searchParams.get("section");
   const departmentId = searchParams.get("departmentId");
   const payType = searchParams.get("payType");
@@ -47,6 +49,9 @@ export async function GET(req: NextRequest) {
 
   const departments = await listDepartments(true);
   return NextResponse.json({ employees, departments, storage: "mongodb" });
+  } catch (err) {
+    return jsonError(err);
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -86,6 +91,7 @@ export async function POST(req: NextRequest) {
     phone: body.phone || "",
     notes: body.notes || "",
     photoUrl: body.photoUrl || "",
+    biometricPin: String(body.biometricPin || "").trim() || undefined,
   };
 
   if (!employee.name || !employee.section) {
@@ -133,6 +139,10 @@ export async function PATCH(req: NextRequest) {
     food: body.food !== undefined ? Number(body.food) : existing.food,
     photoUrl:
       body.photoUrl !== undefined ? String(body.photoUrl || "") : existing.photoUrl || "",
+    biometricPin:
+      body.biometricPin !== undefined
+        ? String(body.biometricPin || "").trim()
+        : existing.biometricPin || "",
   };
   await upsertEmployee(employee);
   return NextResponse.json({ employee });
